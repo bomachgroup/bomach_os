@@ -34,6 +34,23 @@ The React app disables focus refresh globally, so route query options must expli
 
 This audit found no other confirmed focus/reconnect or invalidation gap in the implemented screens reviewed. New routes still need their own freshness class, scope, invalidation map, failure behavior, and tests recorded during planning.
 
+### Monthly performance scorecards
+
+- Employee scorecard and published leaderboard use the `history` age (120s),
+  refreshed on route entry when stale, focus, and reconnect. There is no polling.
+- HR cycle metadata uses `reference` age (300s). Employee scorecard/review
+  request queues use `standard` age (60s), with explicit refresh and focus or
+  reconnect revalidation.
+- A successful review, assignment, KPI decision, lifecycle transition, cycle
+  update, or review-request resolution invalidates only the affected cycle's
+  cycle metadata, employee list/detail, review-request queue, and (when
+  published state changes) leaderboard. Failed mutations leave cached data and
+  form state intact.
+- Scorecards are recalculated from source records on read until finalized. This
+  can cost several queries per employee; profile the HR list before increasing
+  the page size or adding continuous refresh. If the dataset becomes large,
+  materialize/recalculate asynchronously rather than polling the list.
+
 ## Proposed freshness classes
 
 Use the class as the maximum age at which data may be treated as fresh. Revalidate stale queries when the active route is entered or revisited, when the browser tab regains focus, and when connectivity returns. Add a repeating interval only where users need to see changes without leaving the page; interval polling is a separate, explicit decision from `staleTime`.

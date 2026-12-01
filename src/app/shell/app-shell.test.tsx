@@ -470,7 +470,11 @@ describe('authenticated app shell', () => {
       }),
     )
 
-    await waitFor(() => expect(routerMocks.navigate).toHaveBeenCalledWith({ to: '/hr/leaves/81' }))
+    await waitFor(() =>
+      expect(routerMocks.navigate).toHaveBeenCalledWith(
+        expect.objectContaining({ to: '/hr/leaves/81' }),
+      ),
+    )
   })
 
   it('offers the named destination beside notification details in the bell preview', async () => {
@@ -490,7 +494,11 @@ describe('authenticated app shell', () => {
       }),
     )
 
-    await waitFor(() => expect(routerMocks.navigate).toHaveBeenCalledWith({ to: '/hr/leaves/81' }))
+    await waitFor(() =>
+      expect(routerMocks.navigate).toHaveBeenCalledWith(
+        expect.objectContaining({ to: '/hr/leaves/81' }),
+      ),
+    )
   })
 
   it('does not report zero unread notifications when the count request fails', async () => {

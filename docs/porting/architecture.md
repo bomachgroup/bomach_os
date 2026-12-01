@@ -2,7 +2,7 @@
 
 ## Status
 
-The user has agreed to document this as the working architecture for the port. The Service Operations app informed the choices, but Bomach OS remains a separate application with its own API, session, permissions, and visual contract. Initial dependencies are recorded in `package.json` and `package-lock.json`; recheck compatibility when adding tooling. Source-dependent decisions remain open; see decisions.md.
+The user has agreed to document this as the working architecture for the port. The Service Operations app informed the choices, but Bomach OS remains its own application with its own API, session, permissions, and visual contract. On 2026-12-01, the user selected Marketing as the first product to integrate into the Bomach OS shell; this supersedes the earlier plan to keep Marketing as a separate frontend. Initial dependencies are recorded in `package.json` and `package-lock.json`; recheck compatibility when adding tooling. Source-dependent decisions remain open; see [decisions.md](decisions.md) and [marketing-integration-plan.md](marketing-integration-plan.md).
 
 ## Application boundary
 
@@ -14,7 +14,9 @@ The React app owns:
 - The shell, routes, authentication, permissions, and shared controls needed by those screens.
 - Shared loading, empty, error, success, and form behavior.
 
-Separately owned Services, Marketing, and Finance modules stay in their own applications. Services is being reintroduced as a separately deployed app under `/services` using an external rewrite from the React OS Vercel project and the shared browser-cookie session. Marketing and Finance remain hidden until their upstream environments and auth readiness are verified. Do not port their screens into this codebase.
+Marketing is the first cross-product frontend integration. Move its reviewed pages into `src/modules/marketing` and contribute its routes to the host TanStack Router under their existing `/marketing/...` paths. The OS app shell owns navigation, authentication/session, notification presentation, and route permission gates; Marketing keeps its feature-specific business rules, API contracts, queries, and components inside its module. Do not add a second Marketing shell or product-switch transition. Keep the existing Marketing deployment as a migration reference and rollback target until parity and cutover are verified.
+
+Services remains a separately deployed app under `/services` using an external rewrite from the React OS Vercel project and the shared browser-cookie session until a later integration decision. Finance remains outside this first integration. Neither backend is merged into the OS backend by this frontend architecture change. See [marketing-integration-plan.md](marketing-integration-plan.md) for the route migration and cutover sequence.
 
 ## Working technology choices
 
@@ -129,6 +131,12 @@ src/
       shared/
       features/
         <feature>/       # Same ownership pattern as Company
+    marketing/
+      index.ts
+      routes.tsx
+      navigation.ts
+      shared/             # Marketing-only behavior shared by its features
+      features/           # Marketing pages, APIs, queries, and domain rules
 ```
 
 This is a guide, not a requirement to create every listed file or folder up front. A small feature can keep a few files together; split it as its responsibilities grow. Do not create empty folders, global business `services`/`models`/`widgets` buckets, or abstractions with no real second use. Feature names and boundaries come from the source inventory, not guesses.
@@ -156,7 +164,7 @@ Authentication is implemented as a browser-specific session contract documented 
 
 Protected routes bootstrap the current user and their granted permissions from `/api/v1/auth/me`, then load the employee profile. The role summary is included in `/me`; React does not require the user to have `roles.view` just to load their own authorization context. The full permissions catalogue is fetched only by permission-management features, not session bootstrap. Loading or unresolved permissions block access and offer retry. One route manifest drives registered placeholders, permission requirements, sidebar visibility/order, and breadcrumb context; the backend remains authoritative. Return targets must be validated same-origin internal paths, and tokens must never appear in URLs. The current page bodies are Coming Soon placeholders and are not considered feature ports.
 
-The Service Operations app remains a reference for client boundaries and error handling, not the source of Bomach identity or token storage. Standalone-app launch, return, and identity-sharing contracts still need their own review before those integrations are ported.
+The Service Operations app remains a reference for client boundaries and error handling, not the source of Bomach identity or token storage. Marketing must use the OS host session and same-app route handling after migration. Services remains separately deployed for now; verify its launch, return, and identity-sharing contract before changing that boundary.
 
 ## Visual and behavior contract
 

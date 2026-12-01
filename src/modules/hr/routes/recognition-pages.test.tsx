@@ -12,12 +12,9 @@ import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { employeesApi } from '@/modules/hr/employees.api'
-import {
-  recognitionApi,
-  type Award,
-  type DisciplinaryCase,
-  type LeaderboardResponse,
-} from '@/modules/hr/recognition.api'
+import { monthlyPerformanceScorecardsApi } from '@/modules/hr/monthly-performance-scorecards.api'
+import { monthlyPerformanceScorecardKeys } from '@/modules/hr/monthly-performance-scorecards.queries'
+import { recognitionApi, type Award, type DisciplinaryCase } from '@/modules/hr/recognition.api'
 import { recognitionQueryKeys } from '@/modules/hr/recognition.queries'
 import {
   validateLeaderboardSearch,
@@ -102,23 +99,23 @@ const kase: DisciplinaryCase = {
   createdAt: '2026-10-12T10:00:00Z',
   updatedAt: '2026-10-12T10:00:00Z',
 }
-const leaderboard: LeaderboardResponse = {
-  month: 10,
-  year: 2026,
-  entries: [
-    {
-      rank: 1,
-      employeeId: 23,
-      employeeName: 'Amaka Okafor',
-      branch: 'Lagos',
-      score: 92.4,
-      award: null,
-    },
-    { rank: 2, employeeId: 24, employeeName: null, branch: null, score: 84, award: null },
-    { rank: 4, employeeId: 25, employeeName: 'Tunde Ayo', branch: 'Abuja', score: 76, award: null },
+const leaderboard = {
+  cycle: {
+    id: 1,
+    year: 2026,
+    month: 10,
+    close_date: '2026-10-31',
+    is_open: false,
+    configured_by_id: 9,
+    updated_at: '2026-11-01T10:00:00Z',
+  },
+  count: 4,
+  items: [
+    { rank: 1, employee_id: 23, name: 'Amaka Okafor', branch: 'Lagos', score: '92.4' },
+    { rank: 2, employee_id: 24, name: '', branch: null, score: '84' },
+    { rank: 3, employee_id: 25, name: 'Ada Kalu', branch: 'Abuja', score: '80' },
+    { rank: 4, employee_id: 26, name: 'Tunde Ayo', branch: 'Abuja', score: '76' },
   ],
-  averageScore: 84.13,
-  totalParticipants: 3,
 }
 
 function localTodayDate() {
@@ -162,7 +159,7 @@ function renderRoute({
       Object.fromEntries(new URL(url, 'http://local').searchParams.entries()),
     )
     queryClient.setQueryData(
-      recognitionQueryKeys.leaderboard(9, 'EMP-019', state.month, state.year),
+      monthlyPerformanceScorecardKeys.leaderboard(state.year, state.month),
       leaderboard,
     )
   }
@@ -214,12 +211,12 @@ function renderRoute({
 
 beforeEach(() => {
   showToast.mockReset()
+  vi.spyOn(monthlyPerformanceScorecardsApi, 'leaderboard').mockResolvedValue(leaderboard)
   vi.spyOn(recognitionApi.awards, 'listAll').mockResolvedValue({ count: 1, items: [award] })
   vi.spyOn(recognitionApi.awards, 'get').mockResolvedValue(award)
   vi.spyOn(recognitionApi.awards, 'create').mockResolvedValue({ ...award, id: 9 })
   vi.spyOn(recognitionApi.awards, 'update').mockResolvedValue({ ...award, title: 'Updated award' })
   vi.spyOn(recognitionApi.awards, 'remove').mockResolvedValue({ detail: 'Deleted' })
-  vi.spyOn(recognitionApi.leaderboard, 'get').mockResolvedValue(leaderboard)
   vi.spyOn(recognitionApi.disciplinary, 'listAll').mockResolvedValue({ count: 1, items: [kase] })
   vi.spyOn(recognitionApi.disciplinary, 'get').mockResolvedValue(kase)
   vi.spyOn(recognitionApi.disciplinary, 'create').mockResolvedValue({ ...kase, id: 13 })
@@ -323,13 +320,17 @@ describe('Recognition pages', () => {
     await user.click(await screen.findByRole('option', { name: 'September' }))
     await waitFor(() => expect(router.state.location.search.month).toBe(9))
     await waitFor(() =>
-      expect(recognitionApi.leaderboard.get).toHaveBeenCalledWith(9, 2026, expect.any(AbortSignal)),
+      expect(monthlyPerformanceScorecardsApi.leaderboard).toHaveBeenCalledWith(
+        2026,
+        9,
+        expect.any(AbortSignal),
+      ),
     )
   })
 
   it('shows a retryable leaderboard error and recovers on retry', async () => {
     const user = userEvent.setup()
-    vi.spyOn(recognitionApi.leaderboard, 'get')
+    vi.spyOn(monthlyPerformanceScorecardsApi, 'leaderboard')
       .mockRejectedValueOnce(new Error('Temporary leaderboard failure'))
       .mockResolvedValue(leaderboard)
     renderRoute({

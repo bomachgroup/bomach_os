@@ -246,7 +246,8 @@ Capture the normal screen plus the important responsive interaction states for t
 
 ### Workspace switcher and handoff
 
-- Keep the workspace menu anchored to its trigger, clamped within the viewport, and consistent across Bomach OS, Services, and Marketing. The menu heading is “Switch workspace”; identify the current app in the selected row.
+- Marketing is moving into the OS shell. Do not present Marketing as a workspace choice or show a workspace transition when opening an integrated `/marketing/...` route; navigate through the OS router and preserve the shell/history.
+- While Services remains separately deployed, keep its workspace handoff menu anchored to its trigger and clamped within the viewport. Identify the current app in the selected row. Revisit the Services switcher when its future shell integration is agreed.
 - Open the menu from the trigger’s measured position. When navigating, use a small randomized origin within that same trigger so the handoff grows from the actual control the user activated.
 - Show both source and destination apps during the handoff. The source recedes as the destination arrives; after navigation, reveal the loaded destination behind the transition card.
 - Carry only the source app, destination app, animation origin, and start time in a one-use session-storage marker. Do not put workspace transitions in the URL or persistent storage.
