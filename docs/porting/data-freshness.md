@@ -34,6 +34,23 @@ The React app disables focus refresh globally, so route query options must expli
 
 This audit found no other confirmed focus/reconnect or invalidation gap in the implemented screens reviewed. New routes still need their own freshness class, scope, invalidation map, failure behavior, and tests recorded during planning.
 
+### Monthly performance scorecards
+
+- Employee scorecard and published leaderboard use the `history` age (120s),
+  refreshed on route entry when stale, focus, and reconnect. There is no polling.
+- HR cycle metadata uses `reference` age (300s). Employee scorecard/review
+  request queues use `standard` age (60s), with explicit refresh and focus or
+  reconnect revalidation.
+- A successful review, assignment, KPI decision, lifecycle transition, cycle
+  update, or review-request resolution invalidates only the affected cycle's
+  cycle metadata, employee list/detail, review-request queue, and (when
+  published state changes) leaderboard. Failed mutations leave cached data and
+  form state intact.
+- Scorecards are recalculated from source records on read until finalized. This
+  can cost several queries per employee; profile the HR list before increasing
+  the page size or adding continuous refresh. If the dataset becomes large,
+  materialize/recalculate asynchronously rather than polling the list.
+
 ## Proposed freshness classes
 
 Use the class as the maximum age at which data may be treated as fresh. Revalidate stale queries when the active route is entered or revisited, when the browser tab regains focus, and when connectivity returns. Add a repeating interval only where users need to see changes without leaving the page; interval polling is a separate, explicit decision from `staleTime`.
@@ -252,3 +269,14 @@ See [hr-recognition-employee-relations-implementation.md](hr-recognition-employe
 | --------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | Invitation contact candidates, scoped by signed-in staff user and selected branch                               | `reference` (300s); fetch only while the invite dialog is open and a branch is selected; revalidate when stale on focus or reconnect.      | Contact selection is submitted with the invitation; invitation mutations invalidate directory and invitation lists.                                                                                        | Before a branch is selected, show guidance rather than a pending skeleton. Then show loading, an eligibility-scoped empty state, or a retry-safe section error.                                                                      |
 | Unassigned partner conversations, scoped by signed-in staff user and the backend's permission/branch visibility | `live` (30s); fetch on Partner Desk entry, focus, reconnect, and at a 30-second interval while the page is visible. No background polling. | Claiming a queued conversation invalidates the signed-in user's queue. A successful empty response hides the tab; if the user was viewing the queue, show a clear state with a return-to-directory action. | Show the tab only when known queue data contains conversations. If the initial check fails, keep the tab hidden but show a retryable section error; if a refresh fails with cached rows, retain them and show a local retry message. |
+
+### Partner Detail: Contacts and Private Messages
+
+| Query                                                                            | Freshness and refresh triggers                                                                  | Mutation invalidation                                                                                              | Loading and failure behavior                                                                                                                  |
+| -------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------- |
+| Partner detail, scoped by signed-in user and partner ID                          | `history` (120s); stale route entry, focus, and reconnect. No polling.                          | Contact and conversation changes invalidate the partner detail only when their returned fields affect its summary. | Keep cached partner data during refresh; first-load errors use the route error state and retry.                                               |
+| Effective and historical contacts, scoped by signed-in user and partner ID       | `reference` (300s); stale route entry, focus, and reconnect. No polling.                        | Contact updates invalidate the contacts, conversations, and selected thread messages for this partner.             | Retain contacts while refreshing; show local loading, empty, and retryable error states.                                                      |
+| Direct and unassigned conversation list, scoped by signed-in user and partner ID | `standard` (60s); stale route entry, focus, and reconnect. No polling.                          | Start, claim, reply, mark-read, and contact changes invalidate this partner's conversation list.                   | Keep cached threads during refresh; hide legacy shared history from the picker without deleting it.                                           |
+| Selected conversation messages, scoped by partner ID and conversation ID         | `history` (120s); revalidate when stale while selected, on focus, and on reconnect. No polling. | Start, claim, reply, mark-read, and contact changes invalidate the selected thread's message query.                | Keep cached messages during refresh; first-load errors get a local retry. An empty picker shows only real private/queue threads and guidance. |
+
+Message privacy remains server-authoritative: an assigned employee may start/reply only in their own direct thread; oversight access does not allow impersonation. Legacy shared messages remain in storage but are not presented as an active conversation in this staff view.

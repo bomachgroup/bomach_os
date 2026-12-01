@@ -40,13 +40,19 @@ const program: TrainingProgram = {
   updated_at: '2026-10-01T10:00:00Z',
 }
 
+const futureRepaymentDate = () => {
+  const date = new Date()
+  date.setDate(date.getDate() + 7)
+  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`
+}
+
 const loan: LoanRequest = {
   id: 8,
   employee_user_id: 12,
   employee_name: 'Amina Okafor',
   job_title: 'Analyst',
   loan_amount: '75,000.00',
-  repayment_date: '2026-12-01',
+  repayment_date: futureRepaymentDate(),
   reason: 'Tuition support',
   status: 'Pending',
   emergency_contact_name: 'Chidi Okafor',

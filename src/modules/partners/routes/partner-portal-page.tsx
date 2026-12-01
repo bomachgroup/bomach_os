@@ -13,7 +13,6 @@ import {
   Handshake,
   Home,
   LogOut,
-  Mail,
   Menu,
   MapPin,
   MessageSquareText,
@@ -24,9 +23,15 @@ import {
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 
 import {
+  PartnerMessageComposer,
+  PartnerMessageTimeline,
+} from '@/modules/partners/components/partner-message-ui'
+import {
   partnerPortalApi,
   partnerQueryKeys,
   type PartnerLeadPreview,
+  type PartnerMessageDto,
+  type PartnerNotificationDto,
   type PartnerProfileDto,
   type PartnerRole,
 } from '@/modules/partners/partner.api'
@@ -39,7 +44,7 @@ import { Button } from '@/shared/ui/button'
 import { Card } from '@/shared/ui/card'
 import { Dialog } from '@/shared/ui/dialog'
 import { EmptyState, ErrorState, SectionErrorState, Skeleton } from '@/shared/ui/feedback-states'
-import { FormControl, TextArea, TextInput } from '@/shared/ui/form-control'
+import { FormControl, TextInput } from '@/shared/ui/form-control'
 import { StatusChip, type StatusTone } from '@/shared/ui/status-chip'
 import { SESSION_ESTABLISHED_KEY } from '@/shared/api/api-client'
 import { handleDrawerKeyDown } from '@/app/shell/shell-utils'
@@ -277,7 +282,6 @@ export function PartnerPortalPage() {
     queryFn: ({ signal }) => partnerPortalApi.conversations(signal),
     enabled: routeSearch.tab === 'messages',
   })
-  const [activeConversationId, setActiveConversationId] = useState<number | null>(null)
   const partnerConversations = messagesQuery.data?.conversations ?? []
   const primaryConversation = partnerConversations.find(
     (conversation) => conversation.staff_user_id === messagesQuery.data?.primary_staff_user_id,
@@ -286,11 +290,14 @@ export function PartnerPortalPage() {
     primaryConversation ??
     partnerConversations.find((conversation) => conversation.kind !== 'legacy') ??
     partnerConversations[0]
-  const selectedConversationId = partnerConversations.some(
-    (conversation) => conversation.id === activeConversationId,
-  )
-    ? activeConversationId
-    : (defaultConversation?.id ?? null)
+  const [activeConversationId, setActiveConversationId] = useState<number | null>(null)
+  const requestedConversationId = routeSearch.conversation ?? activeConversationId
+  const selectedConversationId =
+    requestedConversationId !== null && requestedConversationId !== undefined
+      ? partnerConversations.some((conversation) => conversation.id === requestedConversationId)
+        ? requestedConversationId
+        : null
+      : (defaultConversation?.id ?? null)
   const selectedConversation = partnerConversations.find(
     (conversation) => conversation.id === selectedConversationId,
   )
@@ -314,9 +321,6 @@ export function PartnerPortalPage() {
     queryFn: ({ signal }) => partnerPortalApi.unreadMessageCount(signal),
     enabled: routeSearch.tab === 'home' || routeSearch.tab === 'messages',
   })
-  const [subject, setSubject] = useState('')
-  const [message, setMessage] = useState('')
-  const [messageError, setMessageError] = useState('')
   const [signingOut, setSigningOut] = useState(false)
 
   const profileMutation = useMutation({
@@ -340,31 +344,28 @@ export function PartnerPortalPage() {
     },
   })
   const sendMessageMutation = useMutation({
-    mutationFn: () => {
-      if (!selectedConversationId) throw new Error('Choose a message contact first.')
-      return partnerPortalApi.sendConversationMessage(selectedConversationId, {
-        subject: subject.trim(),
-        body: message.trim(),
-      })
-    },
-    onSuccess: async () => {
+    mutationFn: (input: { conversationId: number; body: string; files: File[] }) =>
+      partnerPortalApi.sendConversationMessage(input.conversationId, input),
+    onSuccess: async (message, input) => {
+      const messageKey = partnerQueryKeys.conversationMessages(input.conversationId)
+      queryClient.setQueryData<PartnerMessageDto[]>(messageKey, (messages = []) =>
+        messages.some((item) => item.id === message.id)
+          ? messages
+          : [...messages, { ...message, conversation_id: input.conversationId }],
+      )
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: partnerQueryKeys.conversations }),
         queryClient.invalidateQueries({
-          queryKey: partnerQueryKeys.conversationMessages(selectedConversationId),
+          queryKey: partnerQueryKeys.conversationMessages(input.conversationId),
         }),
         queryClient.invalidateQueries({ queryKey: partnerQueryKeys.unreadMessages }),
       ])
-      setSubject('')
-      setMessage('')
-      setMessageError('')
       showToast({
         title: 'Message sent',
         description: 'Your message is now in your Bomach conversation.',
         tone: 'success',
       })
     },
-    onError: (error) => setMessageError(presentError(error, 'form-submit').message),
   })
   const notificationMutation = useMutation({
     mutationFn: async (id: number | 'all') => {
@@ -398,9 +399,8 @@ export function PartnerPortalPage() {
       await queryClient.invalidateQueries({
         queryKey: partnerQueryKeys.conversationMessages(conversation.id),
       })
-      setMessageError('')
+      await navigate({ search: { tab: 'messages', conversation: conversation.id } })
     },
-    onError: (error) => setMessageError(presentError(error, 'background-action').message),
   })
 
   const unreadNotifications =
@@ -433,7 +433,32 @@ export function PartnerPortalPage() {
       return
     }
     setProfileOpen(false)
-    void navigate({ search: { tab }, replace: false })
+    void navigate({
+      search: {
+        tab,
+        ...(tab === 'messages' && selectedConversationId
+          ? { conversation: selectedConversationId }
+          : {}),
+      },
+      replace: false,
+    })
+  }
+
+  function selectConversation(conversationId: number) {
+    setActiveConversationId(conversationId)
+    void navigate({ search: { tab: 'messages', conversation: conversationId } })
+  }
+
+  function openPartnerMessageNotification(item: PartnerNotificationDto) {
+    if (item.entity_type !== 'partner_message' && item.metadata.entity_type !== 'partner_message') {
+      return
+    }
+    const conversationId = Number(item.metadata.conversation_id)
+    if (!Number.isSafeInteger(conversationId) || conversationId < 1) return
+    if (!item.is_read) notificationMutation.mutate(item.id)
+    setDrawerOpen(false)
+    setProfileOpen(false)
+    void navigate({ search: { tab: 'messages', conversation: conversationId } })
   }
 
   function saveProfile(event: FormEvent<HTMLFormElement>) {
@@ -444,20 +469,6 @@ export function PartnerPortalPage() {
       phone: String(form.get('phone') ?? '').trim(),
       address: String(form.get('address') ?? '').trim(),
     })
-  }
-
-  function sendMessage(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault()
-    setMessageError('')
-    if (!subject.trim() || !message.trim()) {
-      setMessageError('Add a subject and message before sending.')
-      return
-    }
-    if (!selectedConversation?.can_reply || selectedConversationId === null) {
-      setMessageError('Choose an available partner contact before sending.')
-      return
-    }
-    sendMessageMutation.mutate()
   }
 
   useEffect(() => {
@@ -891,7 +902,7 @@ export function PartnerPortalPage() {
                             type="button"
                             aria-pressed={selected}
                             onClick={() => {
-                              if (conversation) setActiveConversationId(conversation.id)
+                              if (conversation) selectConversation(conversation.id)
                               else startConversationMutation.mutate(contact.staff_user_id)
                             }}
                             className={`focus-visible:shadow-focus-ring flex min-h-14 w-full min-w-0 items-center gap-3 rounded-xl px-3 py-2 text-left ${selected ? 'bg-primary-subtle text-primary' : 'text-text-secondary hover:bg-surface-muted'}`}
@@ -925,7 +936,7 @@ export function PartnerPortalPage() {
                             const existing = messagesQuery.data?.conversations.find(
                               (item) => item.kind === 'unassigned' && item.status === 'queued',
                             )
-                            if (existing) setActiveConversationId(existing.id)
+                            if (existing) selectConversation(existing.id)
                             else startConversationMutation.mutate()
                           }}
                           className={`focus-visible:shadow-focus-ring flex min-h-14 w-full items-center gap-3 rounded-xl px-3 py-2 text-left ${selectedConversation?.kind === 'unassigned' ? 'bg-primary-subtle text-primary' : 'text-text-secondary hover:bg-surface-muted'}`}
@@ -951,7 +962,7 @@ export function PartnerPortalPage() {
                             <button
                               key={conversation.id}
                               type="button"
-                              onClick={() => setActiveConversationId(conversation.id)}
+                              onClick={() => selectConversation(conversation.id)}
                               className={`mt-1 flex min-h-11 w-full items-center gap-2 rounded-xl px-3 text-left text-sm ${selectedConversationId === conversation.id ? 'bg-primary-subtle text-primary' : 'text-text-secondary hover:bg-surface-muted'}`}
                             >
                               <Clock3 className="size-4 shrink-0" />
@@ -1000,51 +1011,14 @@ export function PartnerPortalPage() {
                               onRetry={() => void conversationMessagesQuery.refetch()}
                             />
                           ) : null}
-                          {conversationMessagesQuery.data?.length
-                            ? [...conversationMessagesQuery.data].reverse().map((item) => (
-                                <article
-                                  key={item.id}
-                                  className={`max-w-[92%] rounded-2xl border p-3 sm:p-4 ${item.is_from_partner ? 'border-primary/15 bg-primary-subtle/50 ml-auto' : 'border-border-subtle bg-surface'}`}
-                                >
-                                  <div className="flex flex-wrap items-center justify-between gap-2">
-                                    <div className="flex flex-wrap items-center gap-2">
-                                      <h3 className="text-body-sm text-text-primary font-semibold">
-                                        {item.subject || 'Message'}
-                                      </h3>
-                                      <StatusChip
-                                        dense
-                                        label={
-                                          item.is_from_partner
-                                            ? 'You'
-                                            : item.sender_name || selectedConversation.staff_name
-                                        }
-                                        tone={item.is_from_partner ? 'neutral' : 'info'}
-                                      />
-                                    </div>
-                                    <span className="text-caption text-text-muted">
-                                      {formatDate(item.created_at)}
-                                    </span>
-                                  </div>
-                                  <p className="text-body-sm text-text-secondary mt-3 leading-6 break-words whitespace-pre-wrap">
-                                    {item.body}
-                                  </p>
-                                  {item.attachments?.length ? (
-                                    <ul className="mt-3 space-y-1">
-                                      {item.attachments.map((file) => (
-                                        <li key={file.id}>
-                                          <a
-                                            className="text-caption text-primary underline"
-                                            href={file.download_url}
-                                          >
-                                            {file.name}
-                                          </a>
-                                        </li>
-                                      ))}
-                                    </ul>
-                                  ) : null}
-                                </article>
-                              ))
-                            : null}
+                          {conversationMessagesQuery.data?.length ? (
+                            <PartnerMessageTimeline
+                              messages={conversationMessagesQuery.data}
+                              isOwnMessage={(item) => item.is_from_partner}
+                              counterpartName={selectedConversation.staff_name}
+                              formatDate={formatDate}
+                            />
+                          ) : null}
                           {!conversationMessagesQuery.isPending &&
                           !conversationMessagesQuery.error &&
                           !conversationMessagesQuery.data?.length ? (
@@ -1056,47 +1030,39 @@ export function PartnerPortalPage() {
                           ) : null}
                         </div>
                         {selectedConversation.can_reply ? (
-                          <form
-                            className="border-border-subtle space-y-4 border-t p-4"
-                            onSubmit={sendMessage}
-                          >
+                          <div>
                             {selectedConversation.kind === 'unassigned' ? (
-                              <Alert tone="info">
+                              <Alert className="m-3 mb-0" tone="info">
                                 Your message will be visible to the authorized Bomach support team
                                 until a contact claims this conversation.
                               </Alert>
                             ) : null}
-                            <FormControl id="partner-message-subject" label="Subject" required>
-                              <TextInput
-                                value={subject}
-                                onChange={(event) => setSubject(event.currentTarget.value)}
-                                maxLength={255}
-                                required
-                              />
-                            </FormControl>
-                            <FormControl id="partner-message-body" label="Message" required>
-                              <TextArea
-                                rows={4}
-                                value={message}
-                                onChange={(event) => setMessage(event.currentTarget.value)}
-                                required
-                              />
-                            </FormControl>
-                            {messageError ? (
-                              <Alert tone="danger" role="alert">
-                                {messageError}
-                              </Alert>
-                            ) : null}
-                            <div className="flex justify-end">
-                              <Button
-                                type="submit"
-                                isLoading={sendMessageMutation.isPending}
-                                leadingIcon={<Mail className="size-4" />}
-                              >
-                                Send message
-                              </Button>
-                            </div>
-                          </form>
+                            <PartnerMessageComposer
+                              key={selectedConversation.id}
+                              sending={sendMessageMutation.isPending}
+                              error={
+                                sendMessageMutation.error
+                                  ? presentError(sendMessageMutation.error, 'form-submit').message
+                                  : undefined
+                              }
+                              onSend={async (messageBody, files) => {
+                                if (
+                                  !selectedConversation.can_reply ||
+                                  selectedConversationId === null
+                                ) {
+                                  throw new Error(
+                                    'Choose an available partner contact before sending.',
+                                  )
+                                }
+                                await sendMessageMutation.mutateAsync({
+                                  conversationId: selectedConversation.id,
+                                  body: messageBody,
+                                  files,
+                                })
+                              }}
+                              placeholder="Message your Bomach contact…"
+                            />
+                          </div>
                         ) : null}
                       </>
                     ) : (
@@ -1159,42 +1125,66 @@ export function PartnerPortalPage() {
                 />
               ) : notificationsQuery.data?.length ? (
                 <div className="divide-border-subtle divide-y">
-                  {notificationsQuery.data.map((item) => (
-                    <article
-                      key={item.id}
-                      className={`flex min-w-0 gap-3 p-4 sm:px-5 ${item.is_read ? 'bg-surface' : 'bg-[#F3F7FD]'}`}
-                    >
-                      <span
-                        className={`mt-0.5 flex size-9 shrink-0 items-center justify-center rounded-xl ${item.is_read ? 'bg-surface-muted text-text-secondary' : 'bg-[#E2ECFA] text-[#0B3974]'}`}
+                  {notificationsQuery.data.map((item) => {
+                    const isPartnerMessage =
+                      item.entity_type === 'partner_message' ||
+                      item.metadata.entity_type === 'partner_message'
+                    const conversationId = Number(item.metadata.conversation_id)
+                    const hasConversation =
+                      isPartnerMessage && Number.isSafeInteger(conversationId) && conversationId > 0
+
+                    return (
+                      <article
+                        key={item.id}
+                        className={`flex min-w-0 flex-wrap items-start gap-3 p-4 sm:px-5 ${item.is_read ? 'bg-surface' : 'bg-[#F3F7FD]'}`}
                       >
-                        <Bell className="size-4" aria-hidden="true" />
-                      </span>
-                      <div className="min-w-0 flex-1">
-                        <div className="flex flex-wrap items-center gap-2">
-                          <h3 className="text-text-primary font-semibold break-words">
-                            {item.title}
-                          </h3>
-                          {!item.is_read ? <StatusChip label="New" tone="info" dense /> : null}
-                        </div>
-                        <p className="text-body-sm text-text-secondary mt-1 leading-6 break-words">
-                          {item.message}
-                        </p>
-                        <p className="text-caption text-text-muted mt-2">
-                          {formatDate(item.created_at)}
-                        </p>
-                      </div>
-                      {!item.is_read ? (
-                        <Button
-                          variant="ghost"
-                          size="icon"
-                          aria-label={`Mark ${item.title} as read`}
-                          onClick={() => notificationMutation.mutate(item.id)}
+                        <span
+                          className={`mt-0.5 flex size-9 shrink-0 items-center justify-center rounded-xl ${item.is_read ? 'bg-surface-muted text-text-secondary' : 'bg-[#E2ECFA] text-[#0B3974]'}`}
                         >
-                          <Check className="size-4" />
-                        </Button>
-                      ) : null}
-                    </article>
-                  ))}
+                          {isPartnerMessage ? (
+                            <MessageSquareText className="size-4" aria-hidden="true" />
+                          ) : (
+                            <Bell className="size-4" aria-hidden="true" />
+                          )}
+                        </span>
+                        <div className="min-w-0 flex-1">
+                          <div className="flex flex-wrap items-center gap-2">
+                            <h3 className="text-text-primary font-semibold break-words">
+                              {item.title}
+                            </h3>
+                            {!item.is_read ? <StatusChip label="New" tone="info" dense /> : null}
+                          </div>
+                          <p className="text-body-sm text-text-secondary mt-1 leading-6 break-words">
+                            {item.message}
+                          </p>
+                          <p className="text-caption text-text-muted mt-2">
+                            {formatDate(item.created_at)}
+                          </p>
+                          {hasConversation ? (
+                            <Button
+                              className="mt-3"
+                              variant="outline"
+                              size="sm"
+                              leadingIcon={<MessageSquareText className="size-4" />}
+                              onClick={() => openPartnerMessageNotification(item)}
+                            >
+                              Open conversation
+                            </Button>
+                          ) : null}
+                        </div>
+                        {!item.is_read ? (
+                          <Button
+                            variant="ghost"
+                            size="icon"
+                            aria-label={`Mark ${item.title} as read`}
+                            onClick={() => notificationMutation.mutate(item.id)}
+                          >
+                            <Check className="size-4" />
+                          </Button>
+                        ) : null}
+                      </article>
+                    )
+                  })}
                 </div>
               ) : (
                 <EmptyState

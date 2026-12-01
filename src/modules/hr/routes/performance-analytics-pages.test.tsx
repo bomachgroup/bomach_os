@@ -11,7 +11,6 @@ import { render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
-import { employeesApi, type EmployeeScorecardDto } from '@/modules/hr/employees.api'
 import {
   performanceAnalyticsApi,
   type EmployeeEvaluation,
@@ -22,11 +21,15 @@ import {
   type PerformanceEmployeeChoice,
 } from '@/modules/hr/performance-analytics.queries'
 import {
+  monthlyPerformanceScorecardsApi,
+  type MonthlyPerformanceScorecard,
+} from '@/modules/hr/monthly-performance-scorecards.api'
+import { monthlyPerformanceScorecardKeys } from '@/modules/hr/monthly-performance-scorecards.queries'
+import {
   validateEvaluationSearch,
   validateScorecardSearch,
 } from '@/modules/hr/performance-analytics.search'
 import { AUTH_SESSION_QUERY_KEY, type AuthenticatedSession } from '@/shared/auth/session'
-import { ApiError } from '@/shared/api/api-error'
 import { ToastContext } from '@/shared/feedback/toast-context'
 
 import { EmployeeEvaluationPage } from './employee-evaluation-page'
@@ -48,24 +51,37 @@ Object.defineProperty(HTMLDialogElement.prototype, 'close', {
 })
 
 const employeeId = 42
-const scorecard: EmployeeScorecardDto = {
-  id: 5,
-  employee_id: employeeId,
-  employee_name: 'Amaka Okafor',
-  employee_level: 'Operations Associate',
-  month: 10,
-  year: 2026,
-  attendance_score: '90.25',
-  task_delivery_score: '85',
-  report_accuracy_score: '88',
-  brand_contribution_score: '80',
-  training_progress_score: '95',
+const scorecard: MonthlyPerformanceScorecard = {
+  cycle: { year: 2026, month: 10, close_date: '2026-10-31' },
+  employee: {
+    id: employeeId,
+    name: 'Amaka Okafor',
+    designation: 'Operations Associate',
+    branch: 'Lagos',
+  },
+  status: 'published',
   overall_score: '87.65',
-  target_score: '80',
-  target_achievement: '109.56',
-  ranking: 2,
-  is_auto_generated: true,
-  notes: 'Strong month; continue the documented development plan.',
+  blockers: [],
+  components: {
+    daily_work: {
+      score: '21.25',
+      maximum: '25.00',
+      status: 'ready',
+      submitted_reports: 18,
+      expected_report_days: 20,
+    },
+    targets_kpis: { score: '36.00', maximum: '40.00', status: 'ready' },
+    attendance: {
+      score: '13.50',
+      maximum: '15.00',
+      status: 'ready',
+      attended_days: 18,
+      required_days: 20,
+    },
+    branch_contribution: { score: '4.00', maximum: '5.00', status: 'ready' },
+    behaviour: { score: '12.90', maximum: '15.00', status: 'ready' },
+  },
+  review_requests: [],
 }
 const employeeChoice: PerformanceEmployeeChoice = {
   id: employeeId,
@@ -178,6 +194,7 @@ function renderPage(
         : createRoute({
             getParentRoute: () => protectedRoute,
             path,
+            validateSearch: validateScorecardSearch,
             component: PerformanceEnginePage,
           })
   const router = createRouter({
@@ -210,41 +227,86 @@ afterEach(() => {
 
 describe('HR performance analytics pages', () => {
   it('renders a saved monthly scorecard and its measured breakdown', async () => {
+    vi.spyOn(monthlyPerformanceScorecardsApi, 'mine').mockResolvedValue(scorecard)
     const permissions = { monthly_scorecards: ['view_own'] }
     renderPage(
       '/hr/monthly-scorecard',
       '/hr/monthly-scorecard?month=10&year=2026',
       permissions,
-      (client) =>
-        client.setQueryData(
-          performanceAnalyticsQueryKeys.scorecard(9, 'EMP-019', 19, 10, 2026),
-          scorecard,
-        ),
+      (client) => client.setQueryData(monthlyPerformanceScorecardKeys.mine(2026, 10), scorecard),
     )
 
-    expect(
-      await screen.findByText('Strong month; continue the documented development plan.'),
-    ).toBeVisible()
-    expect(screen.getByText('87.7%')).toBeVisible()
-    expect(screen.getByText('Performance breakdown')).toBeVisible()
+    expect(await screen.findByText('Score breakdown')).toBeVisible()
+    expect(screen.getByText('87.65')).toBeVisible()
+    expect(screen.getByText('Daily work reports')).toBeVisible()
+    expect(screen.getByText('18 of 20 expected reports submitted')).toBeVisible()
   })
 
-  it('reports missing scorecard data without requesting generation', async () => {
-    vi.spyOn(employeesApi, 'scorecard').mockRejectedValue(
-      new ApiError('Not found', { status: 404 }),
-    )
-    renderPage('/hr/monthly-scorecard', '/hr/monthly-scorecard?month=10&year=2026', {
+  it('shows an unpublished scorecard without exposing a generated draft', async () => {
+    vi.spyOn(monthlyPerformanceScorecardsApi, 'mine').mockResolvedValue({
+      cycle: { year: 2026, month: 11, close_date: null },
+      employee: { id: employeeId },
+      status: 'not_published',
+      overall_score: null,
+      components: {},
+      blockers: [],
+    })
+    renderPage('/hr/monthly-scorecard', '/hr/monthly-scorecard?month=11&year=2026', {
       monthly_scorecards: ['view_own'],
     })
 
-    expect(await screen.findByText('No scorecard for this period')).toBeVisible()
-    expect(employeesApi.scorecard).toHaveBeenCalledWith(
-      19,
-      10,
-      2026,
-      expect.any(AbortSignal),
-      false,
+    expect(await screen.findByText('Your scorecard isn’t published yet')).toBeVisible()
+    expect(screen.queryByText('Score breakdown')).not.toBeInTheDocument()
+  })
+
+  it('submits an employee review request for a published scorecard', async () => {
+    const user = userEvent.setup()
+    vi.spyOn(monthlyPerformanceScorecardsApi, 'mine').mockResolvedValue(scorecard)
+    const requestReview = vi
+      .spyOn(monthlyPerformanceScorecardsApi, 'requestReview')
+      .mockResolvedValue({ id: 4, status: 'pending', created_at: '2026-11-01T10:00:00Z' })
+    renderPage('/hr/monthly-scorecard', '/hr/monthly-scorecard?month=10&year=2026', {
+      monthly_scorecards: ['view_own', 'request_review'],
+    })
+
+    await user.type(
+      await screen.findByRole('textbox', { name: 'Ask HR to review this scorecard' }),
+      'Please verify my approved leave dates.',
     )
+    await user.click(screen.getByRole('button', { name: 'Request review' }))
+
+    await waitFor(() =>
+      expect(requestReview).toHaveBeenCalledWith(
+        2026,
+        10,
+        'Please verify my approved leave dates.',
+      ),
+    )
+    expect(showToast).toHaveBeenCalledWith(
+      expect.objectContaining({ title: 'Review request sent' }),
+    )
+  })
+
+  it('does not offer a second review request while one is pending', async () => {
+    vi.spyOn(monthlyPerformanceScorecardsApi, 'mine').mockResolvedValue({
+      ...scorecard,
+      review_requests: [
+        {
+          id: 12,
+          reason: 'Please check the attendance score.',
+          status: 'pending',
+          response: '',
+          created_at: '2026-11-01T10:00:00Z',
+          resolved_at: null,
+        },
+      ],
+    })
+    renderPage('/hr/monthly-scorecard', '/hr/monthly-scorecard?month=10&year=2026', {
+      monthly_scorecards: ['view_own', 'request_review'],
+    })
+
+    expect(await screen.findByText('Please check the attendance score.')).toBeVisible()
+    expect(screen.queryByRole('button', { name: 'Request review' })).not.toBeInTheDocument()
   })
 
   it('creates an employee evaluation with the signed-in employee as evaluator', async () => {
@@ -360,12 +422,103 @@ describe('HR performance analytics pages', () => {
     )
   })
 
-  it('clearly labels unavailable engine capabilities as planned', async () => {
-    renderPage('/hr/performance-engine', '/hr/performance-engine', {
-      performance_reviews: ['list'],
+  it('loads the monthly cycle and employee scorecard queue', async () => {
+    vi.spyOn(monthlyPerformanceScorecardsApi, 'cycles').mockResolvedValue([
+      {
+        id: 1,
+        year: 2026,
+        month: 10,
+        close_date: '2026-10-31',
+        is_open: false,
+        configured_by_id: 9,
+        updated_at: '2026-11-01T10:00:00Z',
+      },
+    ])
+    vi.spyOn(monthlyPerformanceScorecardsApi, 'list').mockResolvedValue({
+      cycle: {
+        id: 1,
+        year: 2026,
+        month: 10,
+        close_date: '2026-10-31',
+        is_open: false,
+        configured_by_id: 9,
+        updated_at: '2026-11-01T10:00:00Z',
+      },
+      count: 1,
+      limit: 100,
+      offset: 0,
+      items: [{ ...scorecard, status: 'ready', blockers: [] }],
     })
-    expect(await screen.findByText('Performance Engine APIs are not available')).toBeVisible()
-    expect(screen.getAllByText('Planned')).toHaveLength(10)
-    expect(screen.getByText('Not live yet')).toBeVisible()
+    renderPage('/hr/performance-engine', '/hr/performance-engine?month=10&year=2026', {
+      monthly_scorecards: ['list'],
+    })
+    expect(await screen.findByRole('heading', { name: 'Monthly performance' })).toBeVisible()
+    expect(await screen.findByText('Amaka Okafor')).toBeVisible()
+    expect(screen.getByText('Employee scorecards')).toBeVisible()
+  })
+
+  it('shows cycle setup guidance without requesting scorecards for an unconfigured month', async () => {
+    vi.spyOn(monthlyPerformanceScorecardsApi, 'cycles').mockResolvedValue([])
+    const list = vi.spyOn(monthlyPerformanceScorecardsApi, 'list')
+    const reviewRequests = vi.spyOn(monthlyPerformanceScorecardsApi, 'reviewRequests')
+    renderPage('/hr/performance-engine', '/hr/performance-engine?month=11&year=2026', {
+      monthly_scorecards: ['list', 'configure_cycle', 'list_review_requests'],
+    })
+
+    expect(await screen.findByRole('heading', { name: 'No cycle configured' })).toBeVisible()
+    expect(screen.getAllByRole('heading', { name: 'No cycle configured' })).toHaveLength(1)
+    expect(screen.getByText(/Save a close date above to create this month’s cycle/)).toBeVisible()
+    expect(
+      screen.getByText('Review requests will appear after this monthly cycle is configured.'),
+    ).toBeVisible()
+    expect(list).not.toHaveBeenCalled()
+    expect(reviewRequests).not.toHaveBeenCalled()
+  })
+
+  it('submits a peer review only when the backend marks the reviewer eligible', async () => {
+    const user = userEvent.setup()
+    vi.spyOn(monthlyPerformanceScorecardsApi, 'cycles').mockResolvedValue([
+      {
+        id: 1,
+        year: 2026,
+        month: 10,
+        close_date: '2026-11-30',
+        is_open: true,
+        configured_by_id: 9,
+        updated_at: '2026-11-01T10:00:00Z',
+      },
+    ])
+    vi.spyOn(monthlyPerformanceScorecardsApi, 'list').mockResolvedValue({
+      cycle: {
+        id: 1,
+        year: 2026,
+        month: 10,
+        close_date: '2026-11-30',
+        is_open: true,
+        configured_by_id: 9,
+        updated_at: '2026-11-01T10:00:00Z',
+      },
+      count: 1,
+      limit: 100,
+      offset: 0,
+      items: [{ ...scorecard, status: 'pending', viewer_review_types: ['peer'] }],
+    })
+    vi.spyOn(monthlyPerformanceScorecardsApi, 'employee').mockResolvedValue({
+      ...scorecard,
+      status: 'pending',
+      viewer_review_types: ['peer'],
+    })
+    const submitReview = vi
+      .spyOn(monthlyPerformanceScorecardsApi, 'submitRating')
+      .mockResolvedValue({ id: 7, submitted_at: '2026-11-01T10:00:00Z' })
+    renderPage('/hr/performance-engine', '/hr/performance-engine?month=10&year=2026', {
+      monthly_scorecards: ['list', 'peer_review'],
+    })
+
+    await user.click(await screen.findByRole('button', { name: /Amaka Okafor/ }))
+    await user.click(await screen.findByRole('button', { name: 'Submit review' }))
+
+    await waitFor(() => expect(submitReview).toHaveBeenCalledWith(42, 2026, 10, 'peer', 3, ''))
+    expect(showToast).toHaveBeenCalledWith(expect.objectContaining({ title: 'Scorecard updated' }))
   })
 })

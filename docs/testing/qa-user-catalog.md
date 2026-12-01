@@ -125,6 +125,23 @@ Run from `bomach_os_backend` after confirming the active connection is the backe
 
 The seeder enforces the local `db.sqlite3` path and refuses to take over accounts whose employee IDs do not match its own cohort. It creates/refreshes users, role and department assignments, attendance, leave requests, reports, KPI and target history. Review those effects before running it; this is a scenario seeder, not a small user-only command.
 
+### Monthly scorecard scenario
+
+The backend `seed_local_monthly_scorecards` command creates a synthetic manager and 12 staff accounts with October and November 2026 scorecard cycles. It refuses any database other than the backend checkout's local SQLite `db.sqlite3`; it does not send email, push notifications, or call external services.
+
+| Login                                                                           | Role                          | Permission profile                                                        | Local-only password     |
+| ------------------------------------------------------------------------------- | ----------------------------- | ------------------------------------------------------------------------- | ----------------------- |
+| `scorecard.qa.manager@example.test`                                             | Monthly Scorecard QA Manager  | Configure cycles, view/review/publish scorecards, resolve review requests | `LocalScorecardQA!2026` |
+| `scorecard.qa.staff01@example.test` through `scorecard.qa.staff12@example.test` | Monthly Scorecard QA Employee | View own scorecard and request a review                                   | `LocalScorecardQA!2026` |
+
+Run it from `bomach_os_backend` only after verifying the local database and console email configuration:
+
+```bash
+.venv/bin/python manage.py seed_local_monthly_scorecards
+```
+
+Use `--password '<temporary-local-test-password>'` to override the default. The command prints the supplied password, so keep its terminal output local and out of screenshots, reports, and commit messages.
+
 ## Permission and branch-scope coverage
 
 Use the seeded manager and staff accounts for ordinary manager/staff flows. For a feature-specific access matrix, create a synthetic role with only the required permission combination and assign it to a synthetic user. Include at least:

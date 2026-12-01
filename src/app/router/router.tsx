@@ -947,7 +947,10 @@ const partnerDetailRoute = createRoute({
   path: '/company/partners/$partnerId',
   validateSearch: validatePartnerDetailSearch,
   beforeLoad: async ({ context, location }) => {
-    await requireAnyPermission(context, location, [{ resource: 'partners', actions: ['view'] }])
+    await requireAnyPermission(context, location, [
+      { resource: 'partners', actions: ['view'] },
+      { resource: 'partner_messages', actions: ['list'] },
+    ])
   },
   component: PartnerDetailPage,
 })
@@ -1156,9 +1159,14 @@ const employeeEvaluationRoute = createRoute({
 const performanceEngineRoute = createRoute({
   getParentRoute: () => protectedLayoutRoute,
   path: '/hr/performance-engine',
+  validateSearch: validateScorecardSearch,
   beforeLoad: async ({ context, location }) => {
     await requireAnyPermission(context, location, [
       { resource: 'performance_reviews', actions: ['list'] },
+      {
+        resource: 'monthly_scorecards',
+        actions: ['list', 'configure_cycle', 'list_review_requests'],
+      },
     ])
   },
   component: PerformanceEnginePage,

@@ -27,6 +27,10 @@ That is 205 registered route patterns when the dashboard entries, auth routes, a
 - “Flutter page” means the route renders a Dart page/widget in the Bomach OS Flutter app. It can still call the shared backend.
 - “Standalone app” means the Flutter route renders that separately deployed web app inside an iframe. The Flutter app still owns its sidebar route and iframe/auth wrapper.
 
+### React integration direction (updated 2026-12-01)
+
+The standalone labels and child-app paths below describe current Flutter source behavior; they are not the target React shell architecture. Marketing is the first cross-product frontend selected for integration into Bomach OS: reviewed pages will become module-owned routes under the same `/marketing/...` paths in the OS TanStack Router, with the OS shell and permission checks. The 27 Marketing destinations below remain the source checklist; none should be considered ported until reviewed and implemented. Keep the seven permission-disabled routes blocked pending an explicit permission review. See [marketing-integration-plan.md](marketing-integration-plan.md) for the route migration and shell proposal. Services and Finance remain separately hosted for now.
+
 Default standalone origins in `lib/src/constants/api_constants.dart` (build-time overrides are supported):
 
 - Services: `https://services-mocha-xi.vercel.app` (`SERVICES_URL`).
@@ -341,7 +345,7 @@ The React port implements project details at `/works/projects/:projectId`; the e
 - Dashboard metric ownership, summary API contracts, permission rules, branch-scope limits, and dashboard verification are recorded in [dashboard-implementation.md](dashboard-implementation.md).
 - **Direct/detail routes:** the 12 existing routes are `/hr/employees/profile`, `/hr/associates`, `/employee`, `/employee/directory`, `/employee/performance`, `/employee/attendance`, `/employee/training`, `/company/enugu`, `/company/roles/detail`, `/company/roles/:roleId`, `/workspace`, and `/workspace-dashboard`; the six newly scaffolded Operations details are listed above (18 unique entries total). The source's legacy `/company/roles/detail` route requires in-memory `state.extra` and otherwise renders an unavailable state; durable role links use the ID route.
 - **Outside the current port scope:** remaining Operations registers (Worksite, operational Tasks, review reports, Contracts, and Meetings) remain queued for their own page-by-page ports; Events, CRM Clients, Analytics, Legal & Compliance, Security, and the legacy Flutter Services pages remain outside this slice.
-- **Stay as separate applications:** Services is composed under the shared Bomach host at `/services` through an external rewrite; its codebase and page content remain independent. Marketing and Finance remain hidden until their test origins and shared-auth readiness are verified.
+- **Current React product boundary:** Marketing is the first selected cross-product integration into the OS shell; its source routes remain listed above and are not yet implemented. Services remains composed at `/services` through an external rewrite with an independent codebase. Finance remains outside scope. See [marketing-integration-plan.md](marketing-integration-plan.md).
 - The Company menu’s `Assets` destination is rendered by `AssetsPage` from the Flutter HR source folder, but ownership in this inventory follows its actual Company sidebar group and `/company/assets` route.
 
 ## Source files checked

@@ -11,7 +11,8 @@ import { FormControl } from '@/shared/ui/form-control'
 import { PageLayout } from '@/shared/ui/page-layout'
 import { ProgressBar } from '@/shared/ui/progress-bar'
 
-import { leaderboardOptions } from '../recognition.queries'
+import { monthlyPerformanceLeaderboardOptions } from '../monthly-performance-scorecards.queries'
+
 import type { LeaderboardEntry } from '../recognition.api'
 import type { LeaderboardSearch } from '../recognition.search'
 
@@ -107,16 +108,28 @@ function useLeaderboardData() {
   const search = useSearch({ from: '/_protected/hr/performance-leaderboard' }) as LeaderboardSearch
   const canList = hasPermission(session?.permissions ?? {}, 'monthly_scorecards', 'list')
   const query = useQuery({
-    ...leaderboardOptions(
-      session?.user.id ?? 0,
-      session?.employee.employee_id ?? '',
-      search.month,
-      search.year,
-    ),
+    ...monthlyPerformanceLeaderboardOptions(search.year, search.month),
     enabled: Boolean(session && canList),
     placeholderData: keepPreviousData,
   })
-  return { sessionQuery, session, canList, search, query, data: query.data }
+  const data = query.data
+    ? {
+        entries: query.data.items.map((item) => ({
+          rank: item.rank,
+          employeeId: item.employee_id,
+          employeeName: item.name,
+          branch: item.branch,
+          score: Number(item.score),
+          award: null,
+        })),
+        averageScore: query.data.items.length
+          ? query.data.items.reduce((total, item) => total + Number(item.score), 0) /
+            query.data.items.length
+          : 0,
+        totalParticipants: query.data.count,
+      }
+    : undefined
+  return { sessionQuery, session, canList, search, query, data }
 }
 
 export function PerformanceLeaderboardPage() {
