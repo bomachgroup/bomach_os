@@ -1,4 +1,4 @@
-import { canAccessMarketingApp, canAccessServicesApp } from '@/app/shell/app-catalog'
+import { canAccessServicesApp } from '@/app/shell/app-catalog'
 import { canVisitDestination, destinationForPath } from '@/app/navigation/route-manifest'
 import { hasPermission, type PermissionSet } from '@/shared/auth/session'
 
@@ -795,9 +795,6 @@ function canOpenPath(path: string, permissions: PermissionSet): boolean {
       hasPermission(permissions, 'partners', 'view') ||
       hasPermission(permissions, 'partner_messages', 'list')
     )
-  }
-  if (pathname === '/marketing' || pathname.startsWith('/marketing/')) {
-    return canAccessMarketingApp(permissions)
   }
   if (pathname === '/services' || pathname.startsWith('/services/')) {
     return canAccessServicesApp(permissions)

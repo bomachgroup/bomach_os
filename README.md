@@ -2,7 +2,7 @@
 
 ## Status
 
-Early foundation implementation. The strict Vite/React/TypeScript scaffold and first visual primitives are in place; product routes, auth, and live API integration have not started. The branch is clear of the copied Flutter project, which remains available in the sibling checkout.
+React/TypeScript Bomach OS port with authenticated routing, shared application shell, and incrementally ported Workspace, Company, HR, and Operations features. The current Flutter checkout remains available in the sibling repository as the visual and behavior reference.
 
 ## Goal
 
@@ -34,12 +34,11 @@ These documents record working decisions from discussion. Update them when the u
 
 ## Local shared-host development
 
-Run the backend, React OS, Services, and Marketing dev servers together to exercise the same `/services/*` and `/marketing/*` paths and same-origin browser session used by the shared Vercel host.
+Run the local backend, React OS, and Services dev servers to exercise the same `/services/*` path and same-origin browser session used by the shared Vercel host. `/marketing/*` is handled by the OS router and currently renders protected Coming Soon placeholders; the Marketing dev server is not part of this shell slice.
 
 1. In `bomach_os_backend`, activate `.venv`, run `python manage.py migrate` after confirming the configured database is the local SQLite database, then run `python manage.py runserver 127.0.0.1:8000`.
 2. In `bomach_os_frontend/services`, run `npm run dev:shared`. This serves Services with the `/services/` base on port `5175`.
-3. In `bomach_os_frontend/marketing`, run `npm run dev:shared` (or `npm run dev`, which uses shared mode by default). This serves Marketing with the `/marketing/` base on port `5177`.
-4. In `bomach_os_frontend/bomach_os`, run `npm run dev`. The React Vite server on port `5173` proxies `/api/*` to Django and the two product paths to their dev servers.
-5. Open `http://localhost:5173` and use the app switcher, or navigate directly to `http://localhost:5173/services` or `http://localhost:5173/marketing/`.
+3. In `bomach_os_frontend/bomach_os`, run `npm run dev`. The React Vite server on port `5173` proxies `/api/*` to Django and `/services/*` to the Services dev server.
+4. Open `http://localhost:5173`; navigate within OS or open a Services path directly, such as `http://localhost:5173/services`.
 
-Keep the browser on the React front-door origin for the combined-flow test. All applications then call `/api/v1` through port `5173`; opening a product dev server directly does not test shared-host authentication or app switching.
+Keep the browser on the React front-door origin for the combined-flow test. OS calls `/api/v1` through port `5173`; Services uses the same host path for the configured local shared session. Opening a standalone product dev server directly does not test shared-host authentication.

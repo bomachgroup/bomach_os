@@ -11,7 +11,6 @@ import { Link, useNavigate } from '@tanstack/react-router'
 
 import { Button } from '@/shared/ui/button'
 import { Tooltip } from '@/shared/ui/tooltip'
-import { type AuthenticatedSession } from '@/shared/auth/session'
 import {
   destinationForPath,
   NAVIGATION_CATEGORIES,
@@ -21,9 +20,6 @@ import {
   type ProtectedDestination,
 } from '@/app/navigation/route-manifest'
 import { ShellIcon } from './shell-icons'
-import { AppSwitcher } from './AppSwitcher'
-import { NotificationCenter } from './notification-center'
-import { displayName, initials } from './account-utils'
 import { navigationCategoryLabel, navigationGroupLabel } from './shell-utils'
 
 export interface SidebarPreferences {
@@ -40,7 +36,6 @@ function navigationTitle(destination: ProtectedDestination) {
 }
 
 export function Sidebar({
-  session,
   activePath,
   expandedPath = activePath,
   destinations,
@@ -50,15 +45,9 @@ export function Sidebar({
   onSearchQueryChange,
   searchInputRef,
   onOpenSearch,
-  onOpenProfile,
-  profileOpen = false,
-  showNotifications = false,
   onNavigate,
   onCloseDrawer,
-  transientExpanded = false,
-  onKeepExpanded,
 }: {
-  session: AuthenticatedSession
   activePath: string
   expandedPath?: string
   destinations: ProtectedDestination[]
@@ -68,15 +57,10 @@ export function Sidebar({
   onSearchQueryChange: (query: string) => void
   searchInputRef: RefObject<HTMLInputElement | null>
   onOpenSearch: () => void
-  onOpenProfile: () => void
-  profileOpen?: boolean
-  showNotifications?: boolean
   onNavigate: () => void
   onCloseDrawer?: () => void
-  transientExpanded?: boolean
-  onKeepExpanded?: () => void
 }) {
-  const collapsed = preferences.collapsed && !onCloseDrawer && !transientExpanded
+  const collapsed = preferences.collapsed && !onCloseDrawer
   const currentDestination = destinationForPath(expandedPath)
   const activeDestination = destinationForPath(activePath)
   const pinned = destinations.filter((item) => preferences.pinnedPaths.includes(item.path))
@@ -149,107 +133,22 @@ export function Sidebar({
     }))
   }
 
-  const sidebarToggle = (
-    <Button
-      variant="ghost"
-      size="icon"
-      className={collapsed ? 'size-8' : undefined}
-      aria-label={
-        transientExpanded
-          ? 'Keep sidebar expanded'
-          : collapsed
-            ? 'Expand sidebar'
-            : 'Collapse sidebar'
-      }
-      title={
-        transientExpanded
-          ? 'Keep sidebar expanded'
-          : collapsed
-            ? 'Expand sidebar'
-            : 'Collapse sidebar'
-      }
-      onClick={() => {
-        if (transientExpanded) {
-          onKeepExpanded?.()
-          return
-        }
-        onPreferencesChange((current) => ({ ...current, collapsed: !current.collapsed }))
-      }}
-    >
-      <ShellIcon
-        name={collapsed && !transientExpanded ? 'expand' : 'collapse'}
-        className="size-5"
-      />
-    </Button>
-  )
-
   return (
     <div className="bg-surface border-border-subtle flex h-full min-h-0 w-full flex-col border-r">
-      <div
-        className={`border-border-subtle flex shrink-0 border-b ${onCloseDrawer ? 'h-[70px] items-center justify-between px-4' : collapsed ? 'h-20 flex-col justify-center gap-1 px-1' : 'h-20 items-center justify-between px-4'}`}
-      >
-        <Link
-          to="/dashboard"
-          onClick={onNavigate}
-          aria-label="Bomach OS home"
-          className="focus-visible:shadow-focus-ring rounded-control flex min-w-0 items-center focus-visible:outline-none"
-        >
-          <img
-            src="/bomach-logo.png"
-            alt="Bomach OS"
-            className={
-              collapsed ? 'h-9 w-9 object-contain' : 'h-10 w-[145px] object-contain object-left'
-            }
-          />
-        </Link>
-        {onCloseDrawer ? (
-          <div className="flex items-center gap-2">
-            <AppSwitcher
-              permissions={session.permissions}
-              userId={session.user.id}
-              currentApp="os"
-              compact
-              placement="right"
-            />
-            <Button
-              data-drawer-close
-              variant="ghost"
-              size="icon"
-              aria-label="Close navigation menu"
-              onClick={onCloseDrawer}
-            >
-              <ShellIcon name="close" className="size-5" />
-            </Button>
-          </div>
-        ) : collapsed ? (
-          <div className="flex items-center justify-center gap-0">
-            <AppSwitcher
-              permissions={session.permissions}
-              userId={session.user.id}
-              currentApp="os"
-              compact
-              placement="left"
-            />
-            {showNotifications ? (
-              <NotificationCenter session={session} placement="sidebar" />
-            ) : null}
-            {sidebarToggle}
-          </div>
-        ) : (
-          <div className="flex items-center gap-1">
-            <AppSwitcher
-              permissions={session.permissions}
-              userId={session.user.id}
-              currentApp="os"
-              placement="left"
-            />
-            {showNotifications ? (
-              <NotificationCenter session={session} placement="sidebar" />
-            ) : null}
-            {sidebarToggle}
-          </div>
-        )}
-      </div>
+      {onCloseDrawer ? (
+        <div className="border-border-subtle flex h-14 shrink-0 items-center justify-between border-b px-4">
+          <span className="text-label font-semibold">Navigation</span>
+          <Button
+            data-drawer-close
+            variant="ghost"
+            size="icon"
+            aria-label="Close navigation menu"
+            onClick={onCloseDrawer}
+          >
+            <ShellIcon name="close" className="size-5" />
+          </Button>
+        </div>
+      ) : null}
 
       <div className={`relative z-30 shrink-0 px-3 pt-3 ${collapsed ? 'flex justify-center' : ''}`}>
         {collapsed ? (
@@ -301,7 +200,7 @@ export function Sidebar({
           </section>
         ) : null}
 
-        {(['Workspace', 'People', 'Operations'] as const).map((section) => {
+        {(['Workspace', 'People', 'Revenue', 'Operations'] as const).map((section) => {
           const sectionDestinations = destinations.filter((item) => item.section === section)
           const primaryDestinations = sectionDestinations.filter(
             (item) => item.path === '/dashboard',
@@ -356,7 +255,9 @@ export function Sidebar({
                         ? 'building'
                         : group === 'Operations'
                           ? 'briefcase'
-                          : 'people'
+                          : group === 'Marketing & Sales'
+                            ? 'broadcast'
+                            : 'people'
                   const activeGroup =
                     activeDestination?.group === group && activeDestination.path !== '/dashboard'
                   const categories = NAVIGATION_CATEGORIES[group]
@@ -497,40 +398,6 @@ export function Sidebar({
           </div>
         ) : null}
       </nav>
-
-      <div
-        className={`border-border-subtle shrink-0 border-t p-2.5 ${collapsed ? 'space-y-1' : 'space-y-2'}`}
-      >
-        <button
-          type="button"
-          className={`focus-visible:shadow-focus-ring rounded-surface flex min-h-[3.5rem] w-full items-center gap-3 p-2 text-left transition-colors focus-visible:outline-none ${collapsed ? 'justify-center' : 'border-border-subtle bg-surface-muted/40 hover:bg-surface-muted border'}`}
-          aria-label={`Open profile for ${displayName(session)}`}
-          aria-haspopup="dialog"
-          aria-expanded={profileOpen}
-          title={collapsed ? displayName(session) : undefined}
-          onClick={onOpenProfile}
-        >
-          <span
-            className="bg-primary-subtle text-primary text-label flex size-9 shrink-0 items-center justify-center rounded-full font-semibold"
-            aria-hidden="true"
-          >
-            {initials(session)}
-          </span>
-          {!collapsed ? (
-            <span className="min-w-0 flex-1">
-              <span className="text-label block truncate font-semibold">
-                {displayName(session)}
-              </span>
-              <span className="text-caption text-text-muted block truncate">
-                {session.user.email}
-              </span>
-            </span>
-          ) : null}
-          {!collapsed ? (
-            <ShellIcon name="chevron-down" className="text-text-muted size-4 shrink-0" />
-          ) : null}
-        </button>
-      </div>
     </div>
   )
 }

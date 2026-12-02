@@ -6,7 +6,7 @@ describe('Vercel routing', () => {
     vi.resetModules()
   })
 
-  it('keeps APIs and product rewrites ahead of the React fallback', async () => {
+  it('keeps APIs and the separately hosted Services route ahead of the React fallback', async () => {
     vi.stubEnv('VERCEL_ENV', 'preview')
     vi.stubEnv('BOMACH_API_STAGING_ORIGIN', 'https://api.example.test')
 
@@ -34,14 +34,6 @@ describe('Vercel routing', () => {
         source: '/services/(.*)',
         destination: 'https://services-mocha-xi.vercel.app/__bomach_shared/services/$1',
       },
-      {
-        source: '/marketing',
-        destination: 'https://marketing-wine-alpha.vercel.app/__bomach_shared/marketing/',
-      },
-      {
-        source: '/marketing/(.*)',
-        destination: 'https://marketing-wine-alpha.vercel.app/__bomach_shared/marketing/$1',
-      },
     ])
     const spaFallback = rewrites.at(-1) as {
       source: string
@@ -56,9 +48,10 @@ describe('Vercel routing', () => {
     expect(spaRouteMatcher.test('/')).toBe(true)
     expect(spaRouteMatcher.test('/assets/old-partner-chunk.js')).toBe(false)
     expect(spaRouteMatcher.test('/assets')).toBe(false)
+    expect(spaRouteMatcher.test('/marketing/campaigns')).toBe(true)
     const appHtmlHeader = config.headers?.find(({ source }) => source.includes('assets/'))
     expect(appHtmlHeader).toEqual({
-      source: '/((?!api/|media/|assets/|services(?:/|$)|marketing(?:/|$)).*)',
+      source: '/((?!api/|media/|assets/|services(?:/|$)).*)',
       headers: [{ key: 'Cache-Control', value: 'no-cache' }],
     })
     const appHtmlHeaderMatcher = new RegExp(`^${appHtmlHeader?.source}$`)
@@ -68,7 +61,7 @@ describe('Vercel routing', () => {
     expect(appHtmlHeaderMatcher.test('/api/v1/auth/me')).toBe(false)
     expect(appHtmlHeaderMatcher.test('/media/file.pdf')).toBe(false)
     expect(appHtmlHeaderMatcher.test('/services/tasks')).toBe(false)
-    expect(appHtmlHeaderMatcher.test('/marketing/campaigns')).toBe(false)
+    expect(appHtmlHeaderMatcher.test('/marketing/campaigns')).toBe(true)
     expect(config.headers?.[1]).toMatchObject({ source: '/api/(.*)' })
     expect(config.headers?.[2]).toMatchObject({ source: '/media/(.*)' })
   })
@@ -84,8 +77,8 @@ describe('Vercel routing', () => {
       source: '/api/(.*)',
       destination: 'https://api.example.prod/api/$1',
     })
-    expect(rewrites[5].destination).toBe(
-      'https://marketing-wine-alpha.vercel.app/__bomach_shared/marketing/',
+    expect(rewrites[2].destination).toBe(
+      'https://services-mocha-xi.vercel.app/__bomach_shared/services',
     )
   })
 })

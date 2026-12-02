@@ -3,7 +3,7 @@ import { useQuery } from '@tanstack/react-query'
 import { useNavigate, useSearch } from '@tanstack/react-router'
 
 import { authSessionQueryOptions } from '@/shared/auth/session'
-import { isMarketingWorkspaceHref, isServicesWorkspaceHref, resolveWorkspaceEntryTarget } from '@/shared/auth/navigation'
+import { isServicesWorkspaceHref, resolveWorkspaceEntryTarget } from '@/shared/auth/navigation'
 
 export function SplashPage() {
   const { data: session } = useQuery(authSessionQueryOptions())
@@ -13,7 +13,7 @@ export function SplashPage() {
   useEffect(() => {
     if (!session) return
     const destination = resolveWorkspaceEntryTarget(search.returnTo, session)
-    if (isServicesWorkspaceHref(destination) || isMarketingWorkspaceHref(destination)) {
+    if (isServicesWorkspaceHref(destination)) {
       window.location.replace(destination)
       return
     }

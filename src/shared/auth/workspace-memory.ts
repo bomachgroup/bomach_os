@@ -53,10 +53,7 @@ function safeHref(app: WorkspaceAppId, value: unknown): string | null {
       if (pathname === '/' || pathname === '/marketing') pathname = '/marketing/'
       else if (pathname === '/services' || pathname.startsWith('/services/')) return null
       else if (!pathname.startsWith('/marketing/')) pathname = `/marketing${pathname}`
-    } else if (
-      pathname === '/services' || pathname.startsWith('/services/') ||
-      pathname === '/marketing' || pathname.startsWith('/marketing/')
-    ) {
+    } else if (pathname === '/services' || pathname.startsWith('/services/')) {
       return null
     }
 
