@@ -1,12 +1,12 @@
-import { isMarketingWorkspaceHref, isServicesWorkspaceHref } from '@/shared/auth/navigation'
+import { isServicesWorkspaceHref } from '@/shared/auth/navigation'
 
 type NavigateFn = (opts: never) => unknown
 
 /** Open an in-app notification destination, including cross-workspace deep links. */
 export function openNotificationHref(href: string, navigate: NavigateFn) {
-  if (isMarketingWorkspaceHref(href) || isServicesWorkspaceHref(href)) {
-    // Notification navigation should feel like following a link, not switching
-    // workspaces. Keep the browser history entry so Back returns to its source.
+  if (isServicesWorkspaceHref(href)) {
+    // Services remains a separately hosted product. Keep its navigation in the
+    // current browser history so Back returns to the notification source.
     window.location.assign(href)
     return
   }

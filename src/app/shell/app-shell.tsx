@@ -34,7 +34,6 @@ import {
 import { clearWorkspaceMemory, saveWorkspaceLocation } from '@/shared/auth/workspace-memory'
 import { clearWorkspaceMode } from '@/shared/auth/workspace-mode'
 import { ShellIcon } from './shell-icons'
-import { AppSwitcher } from './AppSwitcher'
 import { NotificationCenter, NotificationDeliveryBridge } from './notification-center'
 import { Sidebar, type SidebarPreferences } from './sidebar'
 import { handleDrawerKeyDown } from './shell-utils'
@@ -105,7 +104,7 @@ function savePreferences(preferences: SidebarPreferences) {
 function RouteTransitionSkeleton() {
   return (
     <div role="status" aria-label="Loading destination page" aria-busy="true" className="min-w-0">
-      <div className="bg-surface border-border-subtle desktop:sticky desktop:top-0 desktop:z-20 border-b">
+      <div className="bg-surface border-border-subtle desktop:sticky desktop:top-16 desktop:z-20 border-b">
         <div
           aria-hidden="true"
           className="tablet:px-6 wide:px-8 mx-auto flex min-h-16 w-full max-w-[1440px] items-center gap-3 px-4 py-3"
@@ -144,12 +143,10 @@ export function AppShell({ children }: { children?: ReactNode }) {
   const [drawerOpen, setDrawerOpen] = useState(false)
   const [profileOpen, setProfileOpen] = useState(false)
   const [signOutOpen, setSignOutOpen] = useState(false)
-  const [sidebarHoverExpanded, setSidebarHoverExpanded] = useState(false)
   const [searchQuery, setSearchQuery] = useState('')
   const searchFocusRequested = useRef(false)
   const drawerRef = useRef<HTMLDivElement>(null)
   const drawerTriggerRef = useRef<HTMLButtonElement>(null)
-  const sidebarRef = useRef<HTMLElement>(null)
   const searchInputRef = useRef<HTMLInputElement>(null)
   const sidebarDestinations = useMemo(
     () => (session ? sidebarDestinationsFor(session.permissions) : []),
@@ -306,99 +303,114 @@ export function AppShell({ children }: { children?: ReactNode }) {
   }
 
   return (
-    <div className="bg-background text-text-primary flex min-h-svh">
-      <aside
-        ref={sidebarRef}
-        className={`desktop:sticky desktop:top-0 desktop:z-30 desktop:flex desktop:h-svh desktop:shrink-0 hidden transition-[width] duration-200 ease-in-out motion-reduce:transition-none ${preferences.collapsed && !sidebarHoverExpanded ? 'desktop:w-[72px]' : 'desktop:w-[300px]'}`}
-        onMouseEnter={() => {
-          if (preferences.collapsed && window.matchMedia('(min-width: 1100px)').matches) {
-            setSidebarHoverExpanded(true)
-          }
-        }}
-        onMouseLeave={() => {
-          if (preferences.collapsed) setSidebarHoverExpanded(false)
-        }}
-        onBlurCapture={(event) => {
-          if (
-            !(event.relatedTarget instanceof Node) ||
-            !event.currentTarget.contains(event.relatedTarget)
-          ) {
-            setSidebarHoverExpanded(false)
-          }
-        }}
+    <div className="bg-background text-text-primary flex min-h-svh flex-col">
+      <header
+        aria-label="Workspace header"
+        className="bg-surface border-border-subtle phone:px-4 tablet:px-6 sticky top-0 z-50 flex h-16 shrink-0 items-center gap-2 border-b px-3"
       >
-        <div className="h-full w-full">
+        <div className="flex min-w-0 items-center gap-2">
+          {isDesktop ? (
+            <Button
+              variant="ghost"
+              size="icon"
+              aria-label={preferences.collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
+              title={preferences.collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
+              onClick={() =>
+                updatePreferences((current) => ({ ...current, collapsed: !current.collapsed }))
+              }
+            >
+              <ShellIcon name={preferences.collapsed ? 'expand' : 'collapse'} className="size-5" />
+            </Button>
+          ) : (
+            <Button
+              ref={drawerTriggerRef}
+              variant="ghost"
+              size="icon"
+              className="-ml-1"
+              aria-label="Open navigation menu"
+              aria-expanded={drawerOpen}
+              aria-controls={drawerOpen ? 'workspace-navigation' : undefined}
+              onClick={() => setDrawerOpen(true)}
+            >
+              <ShellIcon name="menu" className="size-5" />
+            </Button>
+          )}
+          <Link
+            to="/dashboard"
+            aria-label="Bomach OS home"
+            className="focus-visible:shadow-focus-ring rounded-control flex min-w-0 items-center focus-visible:outline-none"
+          >
+            <img
+              src="/bomach-logo.png"
+              alt="Bomach OS"
+              className="phone:w-[100px] h-9 w-[78px] shrink-0 object-contain object-left"
+            />
+          </Link>
+        </div>
+
+        <div className="phone:gap-2 ml-auto flex shrink-0 items-center gap-1">
+          <Button
+            variant="ghost"
+            size="sm"
+            className="phone:px-3 min-h-10 px-2"
+            aria-label="Search pages"
+            title="Search pages (Ctrl K)"
+            onClick={focusSidebarSearch}
+            leadingIcon={<ShellIcon name="search" className="size-[18px] shrink-0" />}
+          >
+            <span className="phone:inline hidden">Search</span>
+            <kbd className="text-caption text-text-muted desktop:inline hidden">Ctrl K</kbd>
+          </Button>
+          {hasPermission(session.permissions, 'notifications', 'list') ? (
+            <NotificationCenter session={session} />
+          ) : null}
+          <Button
+            variant="ghost"
+            size="icon"
+            className="rounded-full"
+            aria-label={`Open profile for ${displayName(session)}`}
+            aria-haspopup="dialog"
+            aria-expanded={profileOpen}
+            title="Your profile"
+            onClick={() => setProfileOpen(true)}
+          >
+            <span className="bg-primary-subtle text-primary text-label flex size-9 items-center justify-center rounded-full font-semibold">
+              {initials(session)}
+            </span>
+          </Button>
+        </div>
+      </header>
+
+      <div className="flex min-h-0 flex-1">
+        <aside
+          className={`desktop:sticky desktop:top-16 desktop:z-30 desktop:flex desktop:h-[calc(100svh-4rem)] desktop:shrink-0 hidden transition-[width] duration-200 ease-in-out motion-reduce:transition-none ${preferences.collapsed ? 'desktop:w-[72px]' : 'desktop:w-[300px]'}`}
+        >
           <Sidebar
-            session={session}
-            showNotifications={
-              isDesktop && hasPermission(session.permissions, 'notifications', 'list')
-            }
             activePath={activePath}
             expandedPath={expandedPathname}
             destinations={sidebarDestinations}
             preferences={preferences}
-            transientExpanded={preferences.collapsed && sidebarHoverExpanded}
-            onKeepExpanded={() => {
-              setSidebarHoverExpanded(false)
-              updatePreferences((current) => ({ ...current, collapsed: false }))
-            }}
             onPreferencesChange={updatePreferences}
             searchQuery={searchQuery}
             onSearchQueryChange={setSearchQuery}
             searchInputRef={searchInputRef}
             onOpenSearch={focusSidebarSearch}
-            onOpenProfile={() => setProfileOpen(true)}
-            profileOpen={profileOpen}
             onNavigate={closeDrawer}
           />
+        </aside>
+
+        <div className="flex min-h-[calc(100svh-4rem)] min-w-0 flex-1 flex-col">
+          <main className="min-w-0 flex-1">
+            {pendingPathname ? <RouteTransitionSkeleton /> : (children ?? <Outlet />)}
+          </main>
+          {hasPermission(session.permissions, 'notifications', 'list') ? (
+            <NotificationDeliveryBridge session={session} />
+          ) : null}
         </div>
-      </aside>
-
-      <div className="flex min-h-svh min-w-0 flex-1 flex-col">
-        <header
-          aria-label="Workspace header"
-          className="bg-surface border-border-subtle phone:px-4 tablet:px-6 desktop:hidden sticky top-0 z-20 flex h-16 shrink-0 items-center gap-2 border-b px-3"
-        >
-          <Button
-            ref={drawerTriggerRef}
-            variant="ghost"
-            size="icon"
-            className="desktop:hidden -ml-1"
-            aria-label="Open navigation menu"
-            aria-expanded={drawerOpen}
-            aria-controls={drawerOpen ? 'workspace-navigation' : undefined}
-            onClick={() => setDrawerOpen(true)}
-          >
-            <ShellIcon name="menu" className="size-5" />
-          </Button>
-          <img
-            src="/bomach-logo.png"
-            alt="Bomach OS"
-            className="phone:w-[92px] desktop:hidden h-9 w-[76px] shrink-0 object-contain object-left"
-          />
-          <div className="ml-auto flex items-center gap-2">
-            <AppSwitcher
-              permissions={session.permissions}
-              userId={session.user.id}
-              currentApp="os"
-              compact
-            />
-            {!isDesktop && hasPermission(session.permissions, 'notifications', 'list') ? (
-              <NotificationCenter session={session} />
-            ) : null}
-          </div>
-        </header>
-
-        <main className="min-w-0 flex-1">
-          {pendingPathname ? <RouteTransitionSkeleton /> : (children ?? <Outlet />)}
-        </main>
-        {hasPermission(session.permissions, 'notifications', 'list') ? (
-          <NotificationDeliveryBridge session={session} />
-        ) : null}
       </div>
 
       {drawerOpen ? (
-        <div className="desktop:hidden fixed inset-0 z-40">
+        <div className="desktop:hidden fixed inset-0 z-[60]">
           <button
             type="button"
             aria-label="Close navigation menu"
@@ -415,7 +427,6 @@ export function AppShell({ children }: { children?: ReactNode }) {
             onKeyDown={handleDrawerKeyDown}
           >
             <Sidebar
-              session={session}
               activePath={activePath}
               expandedPath={expandedPathname}
               destinations={sidebarDestinations}
@@ -425,11 +436,6 @@ export function AppShell({ children }: { children?: ReactNode }) {
               onSearchQueryChange={setSearchQuery}
               searchInputRef={searchInputRef}
               onOpenSearch={focusSidebarSearch}
-              onOpenProfile={() => {
-                setProfileOpen(true)
-                closeDrawer()
-              }}
-              profileOpen={profileOpen}
               onNavigate={closeDrawer}
               onCloseDrawer={closeDrawer}
             />

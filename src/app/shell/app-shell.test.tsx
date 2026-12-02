@@ -130,6 +130,22 @@ function renderShell(permissions?: Record<string, string[]>) {
   return { queryClient, ...result }
 }
 
+function useDesktopViewport() {
+  Object.defineProperty(window, 'matchMedia', {
+    configurable: true,
+    value: vi.fn().mockImplementation((query: string) => ({
+      matches: query === '(min-width: 1100px)',
+      media: query,
+      onchange: null,
+      addEventListener: vi.fn(),
+      removeEventListener: vi.fn(),
+      addListener: vi.fn(),
+      removeListener: vi.fn(),
+      dispatchEvent: vi.fn(),
+    })),
+  })
+}
+
 beforeEach(() => {
   localStorage.clear()
   routerMocks.pathname = '/dashboard'
@@ -163,6 +179,26 @@ describe('authenticated app shell', () => {
     expect(screen.getByRole('link', { name: /Employees/ })).toHaveAttribute('href', '/hr/employees')
     expect(screen.queryByRole('link', { name: /Roles & Permissions/ })).not.toBeInTheDocument()
     expect(screen.queryByRole('link', { name: /Recruitment/ })).not.toBeInTheDocument()
+  })
+
+  it('shows Marketing inside the shared sidebar using route-specific permissions', async () => {
+    const user = userEvent.setup()
+    renderShell({ marketing_campaigns: ['list'], leads: ['list'], stats: ['view'] })
+
+    expect(screen.queryByRole('button', { name: /Switch workspace/ })).not.toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Marketing & Sales navigation group' }))
+    await user.click(screen.getByRole('button', { name: 'Marketing navigation subgroup' }))
+
+    expect(screen.getByRole('link', { name: 'Campaigns' })).toHaveAttribute(
+      'href',
+      '/marketing/campaigns',
+    )
+    expect(screen.getByRole('link', { name: 'CRM Pipeline' })).toHaveAttribute(
+      'href',
+      '/marketing/pipeline',
+    )
+    expect(screen.queryByRole('link', { name: 'Sales playbooks' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('link', { name: 'Funnel audit' })).not.toBeInTheDocument()
   })
 
   it('keeps the selected navigation link in sync with router location changes', () => {
@@ -264,6 +300,7 @@ describe('authenticated app shell', () => {
   })
 
   it('pins destinations and saves the collapsed sidebar preference', async () => {
+    useDesktopViewport()
     const user = userEvent.setup()
     renderShell({ employees: ['list'] })
 
@@ -282,29 +319,25 @@ describe('authenticated app shell', () => {
       ).toContain('/hr/employees'),
     )
 
-    await user.click(screen.getByRole('button', { name: 'Collapse sidebar' }))
+    await user.click(
+      within(screen.getByRole('banner', { name: 'Workspace header' })).getByRole('button', {
+        name: 'Collapse sidebar',
+      }),
+    )
     await waitFor(() =>
       expect(
         JSON.parse(localStorage.getItem('bomach.sidebar.preferences.v2') ?? '{}').collapsed,
       ).toBe(true),
     )
-    expect(screen.getByRole('button', { name: 'Expand sidebar' })).toBeInTheDocument()
+    expect(
+      within(screen.getByRole('banner', { name: 'Workspace header' })).getByRole('button', {
+        name: 'Expand sidebar',
+      }),
+    ).toBeInTheDocument()
   })
 
-  it('temporarily expands a collapsed desktop sidebar on hover and closes it on leave', async () => {
-    Object.defineProperty(window, 'matchMedia', {
-      configurable: true,
-      value: vi.fn().mockImplementation((query: string) => ({
-        matches: query === '(min-width: 1100px)',
-        media: query,
-        onchange: null,
-        addEventListener: vi.fn(),
-        removeEventListener: vi.fn(),
-        addListener: vi.fn(),
-        removeListener: vi.fn(),
-        dispatchEvent: vi.fn(),
-      })),
-    })
+  it('keeps the desktop sidebar collapsed until its explicit header control is used', async () => {
+    useDesktopViewport()
     localStorage.setItem(
       'bomach.sidebar.preferences.v2',
       JSON.stringify({
@@ -317,22 +350,17 @@ describe('authenticated app shell', () => {
     renderShell({ employees: ['list'] })
 
     const sidebar = screen.getByRole('complementary')
-    expect(screen.getByRole('button', { name: 'Expand sidebar' })).toBeInTheDocument()
+    const header = within(screen.getByRole('banner', { name: 'Workspace header' }))
+    expect(header.getByRole('button', { name: 'Expand sidebar' })).toBeInTheDocument()
     fireEvent.mouseEnter(sidebar)
+    expect(header.getByRole('button', { name: 'Expand sidebar' })).toBeInTheDocument()
+    expect(within(sidebar).getByRole('button', { name: 'Search pages' })).toBeInTheDocument()
 
-    expect(screen.getByRole('button', { name: 'Keep sidebar expanded' })).toBeInTheDocument()
+    await userEvent.setup().click(header.getByRole('button', { name: 'Expand sidebar' }))
+    expect(header.getByRole('button', { name: 'Collapse sidebar' })).toBeInTheDocument()
     expect(
       screen.getByRole('button', { name: 'My account navigation subgroup' }),
     ).toBeInTheDocument()
-    await userEvent
-      .setup()
-      .click(screen.getByRole('button', { name: 'My account navigation subgroup' }))
-    expect(screen.getByRole('link', { name: 'My profile' })).toBeInTheDocument()
-
-    fireEvent.mouseLeave(sidebar)
-
-    expect(screen.getByRole('button', { name: 'Expand sidebar' })).toBeInTheDocument()
-    expect(screen.queryByRole('link', { name: 'My profile' })).not.toBeInTheDocument()
   })
 
   it('lets the active navigation group collapse and remembers the choice', async () => {
@@ -367,9 +395,10 @@ describe('authenticated app shell', () => {
     await waitFor(() => expect(close).toHaveFocus())
     expect(document.body.style.overflow).toBe('hidden')
     fireEvent.keyDown(close, { key: 'Tab', shiftKey: true })
-    expect(
-      within(drawer).getByRole('button', { name: 'Open profile for Staff User' }),
-    ).toHaveFocus()
+    const focusable = drawer.querySelectorAll<HTMLElement>(
+      'a[href], button:not([disabled]), input:not([disabled])',
+    )
+    expect(document.activeElement).toBe(focusable[focusable.length - 1])
     fireEvent.keyDown(drawer, { key: 'Escape' })
 
     await waitFor(() =>

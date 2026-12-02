@@ -31,6 +31,14 @@ describe('workspace location memory', () => {
     expect(rememberedWorkspaceHref(43, 'services')).toBeNull()
   })
 
+  it('stores integrated Marketing routes as Bomach OS navigation', () => {
+    saveWorkspaceLocation(42, 'os', '/marketing/campaigns?tab=active')
+
+    expect(lastVisitedWorkspaceHref(42)).toBe('/marketing/campaigns?tab=active')
+    expect(rememberedWorkspaceHref(42, 'os')).toBe('/marketing/campaigns?tab=active')
+    expect(rememberedWorkspaceHref(42, 'marketing')).toBeNull()
+  })
+
   it('rejects public, cross-app, and external locations', () => {
     saveWorkspaceLocation(42, 'os', '/login?returnTo=/services/app/dashboard')
     saveWorkspaceLocation(42, 'os', '/services/app/dashboard')
