@@ -25,7 +25,7 @@ export function PageLayout({
 }: PageLayoutProps) {
   return (
     <div className={cn('min-w-0', className)}>
-      <div className="bg-surface border-border-subtle desktop:sticky desktop:top-16 desktop:z-20 border-b">
+      <div className="bg-surface border-border-subtle desktop:sticky desktop:top-0 desktop:z-20 border-b">
         <div className="tablet:px-6 wide:px-8 mx-auto w-full max-w-[1440px] px-4 py-3">
           <PageHeader
             title={title}

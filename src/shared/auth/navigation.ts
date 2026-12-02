@@ -1,6 +1,6 @@
 import type { AuthenticatedSession } from './session'
 import { lastVisitedWorkspaceHref } from './workspace-memory'
-import { canAccessServicesApp } from '@/app/shell/app-catalog'
+import { canAccessMarketingApp, canAccessServicesApp } from '@/app/shell/app-catalog'
 import {
   canVisitDestination,
   matchDestinationPath,
@@ -29,11 +29,6 @@ export function isMarketingWorkspaceHref(value: string): boolean {
   } catch {
     return false
   }
-}
-
-export function marketingRootRedirectHref(location: { searchStr: string; hash: string }): string {
-  const hash = location.hash ? `#${location.hash.replace(/^#/, '')}` : ''
-  return `/marketing/dashboard${location.searchStr}${hash}`
 }
 
 const PUBLIC_PATHS = new Set([
@@ -91,6 +86,10 @@ export function resolvePostLoginTarget(
     if (isServicesWorkspaceHref(requestedPath) && canAccessServicesApp(session.permissions)) {
       return safeTarget
     }
+    if (isMarketingWorkspaceHref(requestedPath) && canAccessMarketingApp(session.permissions)) {
+      return safeTarget
+    }
+
     const requestedDestination = destinations.find((item) =>
       matchDestinationPath(item.path, requestedPath),
     )
