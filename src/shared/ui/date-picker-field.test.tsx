@@ -124,6 +124,8 @@ describe('DatePickerField', () => {
     const trigger = screen.getByRole('button', { name: 'Dialog date' })
     const header = dialog.querySelector('header')!
     const footer = dialog.querySelector('footer')!
+    dialog.style.minHeight = '22rem'
+    dialog.style.maxHeight = '80dvh'
     const rect = (left: number, top: number, width: number, height: number) =>
       new DOMRect(left, top, width, height)
     vi.spyOn(dialog, 'getBoundingClientRect').mockReturnValue(rect(40, 100, 800, 600))
@@ -133,10 +135,12 @@ describe('DatePickerField', () => {
     vi.spyOn(calendar, 'getBoundingClientRect').mockReturnValue(rect(0, 0, 320, 460))
     act(() => window.dispatchEvent(new Event('resize')))
 
+    expect(dialog.style.minHeight).toBe('22rem')
+    expect(dialog.style.maxHeight).toBe('80dvh')
     await waitFor(() => expect(calendar).toHaveStyle({ position: 'absolute', maxHeight: '460px' }))
     expect(Number.parseFloat(calendar.style.top)).toBeGreaterThan(0)
     await user.click(within(calendar).getByRole('button', { name: 'Thursday, April 16, 2026' }))
-    await waitFor(() => expect(dialog.style.minHeight).toBe(''))
-    expect(dialog.style.maxHeight).toBe('')
+    await waitFor(() => expect(dialog.style.minHeight).toBe('22rem'))
+    expect(dialog.style.maxHeight).toBe('80dvh')
   })
 })

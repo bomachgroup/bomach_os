@@ -282,11 +282,6 @@ export function DatePickerField({
   const calendarId = `${triggerId}-calendar`
   const triggerRef = useRef<HTMLButtonElement>(null)
   const popoverRef = useRef<HTMLDivElement>(null)
-  const dialogSizeRef = useRef<{
-    dialog: HTMLDialogElement
-    minHeight: string
-    maxHeight: string
-  } | null>(null)
   const [open, setOpen] = useState(false)
   const [portalContainer, setPortalContainer] = useState<HTMLElement | null>(null)
   const selected = parseDate(value)
@@ -314,27 +309,12 @@ export function DatePickerField({
     setOpen(false)
     setPortalContainer(null)
     setPosition((current) => ({ ...current, ready: false }))
-    if (dialogSizeRef.current) {
-      const { dialog, minHeight, maxHeight } = dialogSizeRef.current
-      dialog.style.minHeight = minHeight
-      dialog.style.maxHeight = maxHeight
-      dialogSizeRef.current = null
-    }
     window.requestAnimationFrame(() => triggerRef.current?.focus())
   }, [])
 
   function openPicker() {
     const initialDate = selected ?? new Date()
     const dialog = triggerRef.current?.closest<HTMLDialogElement>('dialog[open]')
-    if (dialog) {
-      dialogSizeRef.current = {
-        dialog,
-        minHeight: dialog.style.minHeight,
-        maxHeight: dialog.style.maxHeight,
-      }
-      dialog.style.minHeight = 'min(90dvh, 44rem)'
-      dialog.style.maxHeight = '90dvh'
-    }
     setPortalContainer(dialog ?? document.body)
     setPosition((current) => ({ ...current, ready: false }))
     setMonth(startOfMonth(initialDate))

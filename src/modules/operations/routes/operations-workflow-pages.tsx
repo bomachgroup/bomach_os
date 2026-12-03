@@ -16,6 +16,7 @@ import {
 
 import { authSessionQueryOptions, hasPermission } from '@/shared/auth/session'
 import { useToast } from '@/shared/feedback/use-toast'
+import { Alert } from '@/shared/ui/alert'
 import { Button } from '@/shared/ui/button'
 import { Card } from '@/shared/ui/card'
 import { DatePickerField } from '@/shared/ui/date-picker-field'
@@ -704,11 +705,16 @@ export function ContractsPage() {
   const [editing, setEditing] = useState<ContractRecord | null>(null)
   const [draft, setDraft] = useState<ContractDraft>(emptyContract)
   const [selected, setSelected] = useState<ContractRecord | null>(null)
+  const [deleteTarget, setDeleteTarget] = useState<ContractRecord | null>(null)
+  const [deleteError, setDeleteError] = useState('')
   const [signOpen, setSignOpen] = useState(false)
   const [signatory, setSignatory] = useState('')
   const [signingDate, setSigningDate] = useState(new Date().toISOString().slice(0, 10))
+  const [signError, setSignError] = useState('')
+  const [uploadError, setUploadError] = useState('')
   const [terminateOpen, setTerminateOpen] = useState(false)
   const [terminationReason, setTerminationReason] = useState('')
+  const [terminateError, setTerminateError] = useState('')
   const [renewOpen, setRenewOpen] = useState(false)
   const [fieldError, setFieldError] = useState('')
   const detailDocuments = useQuery({
@@ -717,6 +723,9 @@ export function ContractsPage() {
     enabled: Boolean(selected),
     ...queryDefaults,
   })
+  const hasExecutedDocument = detailDocuments.data?.some(
+    (document) => document.document_type === 'executed',
+  )
   const detailEvents = useQuery({
     queryKey: ['operations', 'contract-events', selected?.id],
     queryFn: ({ signal }) => operationsWorkflowsApi.contractEvents(selected!.id, signal),
@@ -750,6 +759,10 @@ export function ContractsPage() {
     setFieldError('')
     setFormOpen(true)
   }
+  function patchDraft(patch: Partial<ContractDraft>) {
+    setDraft((current) => ({ ...current, ...patch }))
+    setFieldError('')
+  }
   const saveMutation = useMutation({
     mutationFn: () => {
       if (!draft.project_id) throw new Error('Select the owning project.')
@@ -761,6 +774,8 @@ export function ContractsPage() {
         !draft.end_date
       )
         throw new Error('Complete all required fields.')
+      if (!Number.isFinite(Number(draft.value)) || Number(draft.value) < 0)
+        throw new Error('Enter a valid contract value of zero or more.')
       if (draft.end_date < draft.start_date)
         throw new Error('End date must be on or after the start date.')
       const input = {
@@ -789,21 +804,22 @@ export function ContractsPage() {
     onSuccess: async () => {
       await client.invalidateQueries({ queryKey: ['operations', 'contracts'] })
       setSelected(null)
+      setDeleteTarget(null)
+      setDeleteError('')
       toast.showToast({ title: 'Contract permanently deleted', tone: 'success' })
     },
     onError: (error) =>
-      toast.showToast({
-        title: 'Contract could not be deleted',
-        description: error instanceof Error ? error.message : undefined,
-        tone: 'danger',
-      }),
+      setDeleteError(error instanceof Error ? error.message : 'Contract could not be deleted.'),
   })
   const signMutation = useMutation({
-    mutationFn: () =>
-      operationsWorkflowsApi.signContract(selected!.id, {
+    mutationFn: () => {
+      if (!signatory.trim()) throw new Error('Enter the name of the signatory.')
+      if (!signingDate) throw new Error('Choose the signing date.')
+      return operationsWorkflowsApi.signContract(selected!.id, {
         signatory_name: signatory,
         signing_date: signingDate,
-      }),
+      })
+    },
     onSuccess: async (contract) => {
       await client.invalidateQueries({ queryKey: ['operations', 'contracts'] })
       setSelected(contract)
@@ -811,11 +827,7 @@ export function ContractsPage() {
       toast.showToast({ title: 'Contract marked as signed', tone: 'success' })
     },
     onError: (error) =>
-      toast.showToast({
-        title: 'Contract could not be signed',
-        description: error instanceof Error ? error.message : undefined,
-        tone: 'danger',
-      }),
+      setSignError(error instanceof Error ? error.message : 'Contract could not be signed.'),
   })
   const terminateMutation = useMutation({
     mutationFn: () => operationsWorkflowsApi.terminateContract(selected!.id, terminationReason),
@@ -826,19 +838,30 @@ export function ContractsPage() {
       toast.showToast({ title: 'Contract terminated', tone: 'success' })
     },
     onError: (error) =>
-      toast.showToast({
-        title: 'Contract could not be terminated',
-        description: error instanceof Error ? error.message : undefined,
-        tone: 'danger',
-      }),
+      setTerminateError(
+        error instanceof Error ? error.message : 'Contract could not be terminated.',
+      ),
   })
   const renewMutation = useMutation({
-    mutationFn: () =>
-      operationsWorkflowsApi.renewContract(selected!.id, {
+    mutationFn: () => {
+      if (
+        !draft.name.trim() ||
+        !draft.contract_number.trim() ||
+        !draft.value ||
+        !draft.start_date ||
+        !draft.end_date
+      )
+        throw new Error('Complete all required renewal fields.')
+      if (draft.end_date < draft.start_date)
+        throw new Error('End date must be on or after the start date.')
+      if (!Number.isFinite(Number(draft.value)) || Number(draft.value) < 0)
+        throw new Error('Enter a valid contract value of zero or more.')
+      return operationsWorkflowsApi.renewContract(selected!.id, {
         ...draft,
         project_id: selected!.project_id,
         value: draft.value,
-      }),
+      })
+    },
     onSuccess: async () => {
       await client.invalidateQueries({ queryKey: ['operations', 'contracts'] })
       setRenewOpen(false)
@@ -852,17 +875,15 @@ export function ContractsPage() {
     mutationFn: ({ file, type }: { file: File; type: string }) =>
       operationsWorkflowsApi.uploadContractDocument(selected!.id, file, type),
     onSuccess: async () => {
+      setUploadError('')
       await client.invalidateQueries({
         queryKey: ['operations', 'contract-documents', selected?.id],
       })
       toast.showToast({ title: 'Contract document uploaded', tone: 'success' })
     },
-    onError: (error) =>
-      toast.showToast({
-        title: 'Document upload failed',
-        description: error instanceof Error ? error.message : undefined,
-        tone: 'danger',
-      }),
+    onError: (error) => {
+      setUploadError(error instanceof Error ? error.message : 'The document could not be uploaded.')
+    },
   })
   const removeDocument = useMutation({
     mutationFn: (id: number) => operationsWorkflowsApi.deleteContractDocument(selected!.id, id),
@@ -960,32 +981,48 @@ export function ContractsPage() {
             />
           </Card>
         ) : (
-          <Card className="overflow-hidden p-0">
-            <div className="divide-border-subtle divide-y">
-              {contractsQuery.data.items.map((contract) => (
-                <article
-                  key={contract.id}
-                  className="tablet:grid-cols-[minmax(0,1fr)_auto] tablet:items-center grid min-w-0 gap-4 p-4"
-                >
-                  <button className="min-w-0 text-left" onClick={() => setSelected(contract)}>
+          <div className="space-y-3">
+            {contractsQuery.data.items.map((contract) => (
+              <Card
+                key={contract.id}
+                className="overflow-hidden p-0"
+                elevation="sm"
+                role="article"
+                aria-label={`${contract.name} contract`}
+              >
+                <div className="flex min-w-0 flex-wrap items-start gap-3 p-4">
+                  <span className="bg-primary-subtle text-primary rounded-control flex size-11 shrink-0 items-center justify-center">
+                    <FileText className="size-5" aria-hidden="true" />
+                  </span>
+                  <button
+                    className="min-w-0 flex-1 text-left"
+                    aria-label={`View details for ${contract.name}`}
+                    onClick={() => setSelected(contract)}
+                  >
                     <div className="flex flex-wrap items-center gap-2">
-                      <h3 className="text-label text-text-primary font-semibold">
+                      <h3 className="text-label text-text-primary font-semibold break-words">
                         {contract.name}
                       </h3>
                       <Status value={contract.status} />
                     </div>
-                    <p className="text-body-sm text-text-secondary mt-1 break-all">
-                      {contract.contract_number} · {contract.contract_type.replaceAll('_', ' ')} ·
-                      Project #{contract.project_id}
+                    <p className="text-body-sm text-text-secondary mt-1 break-words">
+                      {contract.contract_number} · {contract.contract_type.replaceAll('_', ' ')}
                     </p>
-                    <p className="text-caption text-text-secondary mt-1">
-                      {prettyDate(contract.start_date)} – {prettyDate(contract.end_date)}
+                    <p className="text-caption text-text-muted mt-1 break-words">
+                      Project #{contract.project_id} · {prettyDate(contract.start_date)} –{' '}
+                      {prettyDate(contract.end_date)}
                     </p>
                   </button>
-                  <div className="tablet:justify-end flex flex-wrap items-center gap-3">
-                    <span className="text-label text-text-primary font-semibold">
+                  <div className="w-full min-[480px]:ml-auto min-[480px]:w-auto min-[480px]:text-right">
+                    <p className="text-caption text-text-muted">Contract value</p>
+                    <p className="text-label text-text-primary mt-0.5 font-semibold whitespace-nowrap">
                       {money(contract.value)}
-                    </span>
+                    </p>
+                  </div>
+                </div>
+                <footer className="border-border-subtle flex flex-wrap items-center justify-between gap-2 border-t px-4 py-3">
+                  <span className="text-caption text-text-muted">Contract #{contract.id}</span>
+                  <div className="flex flex-wrap gap-2">
                     <Button variant="outline" size="sm" onClick={() => setSelected(contract)}>
                       Details
                     </Button>
@@ -995,15 +1032,17 @@ export function ContractsPage() {
                       </Button>
                     ) : null}
                   </div>
-                </article>
-              ))}
-            </div>
-            <PageControls
-              page={search.page}
-              count={contractsQuery.data.count}
-              onChange={(page) => change({ page })}
-            />
-          </Card>
+                </footer>
+              </Card>
+            ))}
+            <Card className="overflow-hidden p-0" elevation="none">
+              <PageControls
+                page={search.page}
+                count={contractsQuery.data.count}
+                onChange={(page) => change({ page })}
+              />
+            </Card>
+          </div>
         )}
       </div>
       <Dialog
@@ -1013,10 +1052,16 @@ export function ContractsPage() {
         description="Every contract must be linked to a project in your branch scope."
         size="lg"
         fitContent
+        compactOnMobile
+        dismissDisabled={saveMutation.isPending}
         bodyClassName="bg-surface-muted"
         footer={
           <div className="flex justify-end gap-2">
-            <Button variant="outline" onClick={() => setFormOpen(false)}>
+            <Button
+              variant="outline"
+              disabled={saveMutation.isPending}
+              onClick={() => setFormOpen(false)}
+            >
               Cancel
             </Button>
             <Button isLoading={saveMutation.isPending} onClick={() => saveMutation.mutate()}>
@@ -1025,80 +1070,77 @@ export function ContractsPage() {
           </div>
         }
       >
-        <div className="rounded-control bg-surface space-y-4 p-4">
-          <FormControl
-            id="contract-project"
-            label="Project"
-            required
-            error={fieldError && !draft.project_id ? fieldError : undefined}
-          >
-            <DropdownSelect
-              value={draft.project_id}
-              options={(projects.data?.items ?? []).map((p) => ({
-                value: String(p.id),
-                label: `${p.short_code} · ${p.name}`,
-              }))}
-              onChange={(project_id) => setDraft({ ...draft, project_id })}
-              placeholder="Choose a project"
-              searchable
-            />
-          </FormControl>
-          <div className="grid gap-3 min-[700px]:grid-cols-2">
-            <FormControl id="contract-name" label="Contract name" required>
-              <TextInput
-                value={draft.name}
-                onChange={(e) => setDraft({ ...draft, name: e.target.value })}
-              />
-            </FormControl>
-            <FormControl id="contract-number" label="Contract number" required>
-              <TextInput
-                value={draft.contract_number}
-                onChange={(e) => setDraft({ ...draft, contract_number: e.target.value })}
-              />
-            </FormControl>
-            <DropdownSelect
-              label="Contract type"
-              value={draft.contract_type}
-              options={contractTypes}
-              onChange={(contract_type) => setDraft({ ...draft, contract_type })}
-            />
-            <FormControl id="contract-value" label="Value (NGN)" required>
-              <TextInput
-                type="number"
-                min="0"
-                step="0.01"
-                value={draft.value}
-                onChange={(e) => setDraft({ ...draft, value: e.target.value })}
-              />
-            </FormControl>
-            <FormControl id="contract-start" label="Start date" required>
-              <DatePickerField
-                value={draft.start_date}
-                onValueChange={(start_date) => setDraft({ ...draft, start_date })}
-              />
-            </FormControl>
-            <FormControl
-              id="contract-end"
-              label="End date"
-              required
-              error={
-                draft.start_date && draft.end_date && draft.end_date < draft.start_date
-                  ? 'End date must be on or after start date.'
-                  : undefined
-              }
-            >
-              <DatePickerField
-                value={draft.end_date}
-                onValueChange={(end_date) => setDraft({ ...draft, end_date })}
-                min={draft.start_date}
-              />
-            </FormControl>
-          </div>
+        <div className="space-y-4">
           {fieldError ? (
-            <p role="status" className="text-body-sm text-danger">
+            <Alert tone="danger" role="alert" title="Contract could not be saved">
               {fieldError}
-            </p>
+            </Alert>
           ) : null}
+          <div className="rounded-control border-border-subtle bg-surface space-y-4 border p-4">
+            <FormControl id="contract-project" label="Project" required>
+              <DropdownSelect
+                value={draft.project_id}
+                options={(projects.data?.items ?? []).map((p) => ({
+                  value: String(p.id),
+                  label: `${p.short_code} · ${p.name}`,
+                }))}
+                onChange={(project_id) => patchDraft({ project_id })}
+                placeholder="Choose a project"
+                searchable
+              />
+            </FormControl>
+            <div className="grid gap-3 min-[700px]:grid-cols-2">
+              <FormControl id="contract-name" label="Contract name" required>
+                <TextInput
+                  value={draft.name}
+                  onChange={(e) => patchDraft({ name: e.target.value })}
+                />
+              </FormControl>
+              <FormControl id="contract-number" label="Contract number" required>
+                <TextInput
+                  value={draft.contract_number}
+                  onChange={(e) => patchDraft({ contract_number: e.target.value })}
+                />
+              </FormControl>
+              <DropdownSelect
+                label="Contract type"
+                value={draft.contract_type}
+                options={contractTypes}
+                onChange={(contract_type) => patchDraft({ contract_type })}
+              />
+              <FormControl id="contract-value" label="Value (NGN)" required>
+                <TextInput
+                  type="number"
+                  min="0"
+                  step="0.01"
+                  value={draft.value}
+                  onChange={(e) => patchDraft({ value: e.target.value })}
+                />
+              </FormControl>
+              <FormControl id="contract-start" label="Start date" required>
+                <DatePickerField
+                  value={draft.start_date}
+                  onValueChange={(start_date) => patchDraft({ start_date })}
+                />
+              </FormControl>
+              <FormControl
+                id="contract-end"
+                label="End date"
+                required
+                error={
+                  draft.start_date && draft.end_date && draft.end_date < draft.start_date
+                    ? 'End date must be on or after start date.'
+                    : undefined
+                }
+              >
+                <DatePickerField
+                  value={draft.end_date}
+                  onValueChange={(end_date) => patchDraft({ end_date })}
+                  min={draft.start_date}
+                />
+              </FormControl>
+            </div>
+          </div>
         </div>
       </Dialog>
       <Dialog
@@ -1110,92 +1152,170 @@ export function ContractsPage() {
         description={selected?.contract_number}
         size="lg"
         fitContent
+        compactOnMobile
         bodyClassName="bg-surface-muted"
       >
         {selected ? (
           <div className="space-y-4">
-            <Card className="bg-surface">
-              <div className="flex flex-wrap items-center justify-between gap-3">
-                <div>
-                  <p className="text-overline text-primary font-semibold">
-                    {selected.contract_type.replaceAll('_', ' ')}
-                  </p>
-                  <p className="text-h2 text-text-primary mt-1 font-semibold">
-                    {money(selected.value)}
-                  </p>
-                  <p className="text-body-sm text-text-secondary mt-1">
-                    Project #{selected.project_id} · {prettyDate(selected.start_date)} –{' '}
-                    {prettyDate(selected.end_date)}
-                  </p>
+            <Card className="overflow-hidden p-0" elevation="sm">
+              <div className="from-primary-subtle/70 to-surface tablet:p-5 flex flex-wrap items-start justify-between gap-3 bg-gradient-to-br p-4">
+                <div className="flex min-w-0 items-start gap-3">
+                  <span className="bg-surface text-primary rounded-control shadow-elevation-sm flex size-11 shrink-0 items-center justify-center">
+                    <FileText className="size-5" aria-hidden="true" />
+                  </span>
+                  <div className="min-w-0">
+                    <p className="text-overline text-primary font-semibold">
+                      {selected.contract_type.replaceAll('_', ' ')}
+                    </p>
+                    <p className="text-h2 text-text-primary mt-1 font-semibold break-words">
+                      {money(selected.value)}
+                    </p>
+                    <p className="text-caption text-text-secondary mt-1 break-words">
+                      Project #{selected.project_id} · Contract #{selected.id}
+                    </p>
+                  </div>
                 </div>
                 <Status value={selected.status} />
               </div>
-              <div className="mt-4 flex flex-wrap gap-2">
-                {canUpdate && selected.status === 'pending' ? (
-                  <Button
-                    size="sm"
-                    leadingIcon={<ShieldCheck className="size-4" />}
-                    onClick={() => setSignOpen(true)}
-                  >
-                    Record signing
-                  </Button>
+              <div className="tablet:p-5 space-y-4 p-4">
+                <dl className="grid gap-3 min-[560px]:grid-cols-2">
+                  <div className="rounded-control bg-surface-muted min-w-0 p-3">
+                    <dt className="text-caption text-text-muted">Contract number</dt>
+                    <dd className="text-body-sm text-text-primary mt-1 font-semibold break-words">
+                      {selected.contract_number}
+                    </dd>
+                  </div>
+                  <div className="rounded-control bg-surface-muted min-w-0 p-3">
+                    <dt className="text-caption text-text-muted">Contract period</dt>
+                    <dd className="text-body-sm text-text-primary mt-1 font-semibold break-words">
+                      {prettyDate(selected.start_date)} – {prettyDate(selected.end_date)}
+                    </dd>
+                  </div>
+                </dl>
+                {selected.renewal_parent_id ? (
+                  <Alert tone="info">
+                    Renewal successor of contract #{selected.renewal_parent_id}.
+                  </Alert>
                 ) : null}
-                {canUpdate && ['active', 'in_progress', 'completed'].includes(selected.status) ? (
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    onClick={() => {
-                      setDraft({
-                        ...emptyContract,
-                        project_id: String(selected.project_id),
-                        name: `${selected.name} renewal`,
-                        contract_type: selected.contract_type,
-                        value: selected.value,
-                      })
-                      setRenewOpen(true)
-                      setFieldError('')
-                    }}
-                  >
-                    Renew
-                  </Button>
+                {selected.signed_at ? (
+                  <p className="text-caption text-text-secondary">
+                    Signed {prettyDate(selected.signed_at)} by user #{selected.signed_by_id}
+                  </p>
                 ) : null}
-                {canUpdate && ['active', 'in_progress'].includes(selected.status) ? (
-                  <Button variant="outline" size="sm" onClick={() => setTerminateOpen(true)}>
-                    Terminate
-                  </Button>
-                ) : null}
-                {canDelete ? (
-                  <Button
-                    variant="danger"
-                    size="sm"
-                    onClick={() => {
-                      if (
-                        window.confirm(
-                          'Permanently delete this pending, unexecuted contract? This cannot be undone.',
-                        )
-                      )
-                        deleteMutation.mutate(selected.id)
-                    }}
-                  >
-                    Delete
-                  </Button>
+                {selected.termination_reason ? (
+                  <Alert tone="warning" title="Termination reason">
+                    {selected.termination_reason}
+                  </Alert>
                 ) : null}
               </div>
-              {selected.renewal_parent_id ? (
-                <p className="text-caption text-text-secondary mt-3">
-                  Renewal successor of contract #{selected.renewal_parent_id}
-                </p>
-              ) : null}
-              {selected.signed_at ? (
-                <p className="text-caption text-text-secondary mt-2">
-                  Signed {prettyDate(selected.signed_at)} by user #{selected.signed_by_id}
-                </p>
-              ) : null}
-              {selected.termination_reason ? (
-                <p className="text-body-sm text-danger mt-3">
-                  Termination reason: {selected.termination_reason}
-                </p>
-              ) : null}
+              <div className="border-border-subtle tablet:px-5 space-y-3 border-t p-4">
+                {canUpdate && selected.status === 'pending' ? (
+                  detailDocuments.isPending ? (
+                    <Button size="sm" disabled>
+                      Checking contract documents…
+                    </Button>
+                  ) : detailDocuments.isError ? (
+                    <Alert tone="warning" title="Signing is temporarily unavailable">
+                      Contract documents could not be checked. Retry the documents section below
+                      before recording a signature.
+                    </Alert>
+                  ) : hasExecutedDocument ? (
+                    <Button
+                      size="sm"
+                      leadingIcon={<ShieldCheck className="size-4" />}
+                      onClick={() => {
+                        setSignError('')
+                        setSignOpen(true)
+                      }}
+                    >
+                      Record signing
+                    </Button>
+                  ) : (
+                    <div className="space-y-3">
+                      <Alert tone="warning" title="Executed contract required">
+                        Upload the signed contract file here before recording the signatory and
+                        signing date. Supporting documents do not count as the executed contract.
+                      </Alert>
+                      <label
+                        className={`rounded-control border-border-subtle bg-surface text-text-primary focus-within:shadow-focus-ring text-caption hover:bg-surface-muted focus-within:outline-primary inline-flex min-h-10 w-fit max-w-full items-center gap-2 border px-3 font-semibold transition-colors focus-within:outline focus-within:outline-2 ${uploadMutation.isPending ? 'cursor-not-allowed opacity-60' : 'cursor-pointer'}`}
+                      >
+                        <ShieldCheck className="text-primary size-4 shrink-0" aria-hidden="true" />
+                        <span className="min-w-0 truncate" aria-live="polite">
+                          {uploadMutation.isPending
+                            ? 'Uploading executed contract…'
+                            : 'Upload executed contract'}
+                        </span>
+                        <input
+                          className="sr-only"
+                          type="file"
+                          accept=".pdf,.doc,.docx,.jpg,.jpeg,.png"
+                          aria-label="Upload executed contract"
+                          disabled={uploadMutation.isPending}
+                          onChange={(event) => {
+                            const file = event.target.files?.[0]
+                            if (file) {
+                              setUploadError('')
+                              uploadMutation.mutate({ file, type: 'executed' })
+                            }
+                            event.currentTarget.value = ''
+                          }}
+                        />
+                      </label>
+                    </div>
+                  )
+                ) : null}
+                <div className="flex flex-wrap gap-2">
+                  {canUpdate && ['active', 'in_progress', 'completed'].includes(selected.status) ? (
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      onClick={() => {
+                        setDraft({
+                          ...emptyContract,
+                          project_id: String(selected.project_id),
+                          name: `${selected.name} renewal`,
+                          contract_type: selected.contract_type,
+                          value: selected.value,
+                        })
+                        setRenewOpen(true)
+                        setFieldError('')
+                      }}
+                    >
+                      Renew
+                    </Button>
+                  ) : null}
+                  {canUpdate && ['active', 'in_progress'].includes(selected.status) ? (
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      onClick={() => {
+                        setTerminateError('')
+                        setTerminateOpen(true)
+                      }}
+                    >
+                      Terminate
+                    </Button>
+                  ) : null}
+                  {canDelete &&
+                  selected.status === 'pending' &&
+                  !selected.signed_at &&
+                  !selected.renewal_parent_id &&
+                  !detailDocuments.isPending &&
+                  !detailDocuments.isError &&
+                  !hasExecutedDocument ? (
+                    <Button
+                      variant="danger"
+                      size="sm"
+                      onClick={() => {
+                        setDeleteError('')
+                        setDeleteTarget(selected)
+                      }}
+                    >
+                      Delete
+                    </Button>
+                  ) : null}
+                </div>
+              </div>
             </Card>
             <Card className="bg-surface">
               <div className="flex flex-wrap items-center justify-between gap-3">
@@ -1206,16 +1326,27 @@ export function ContractsPage() {
                   </p>
                 </div>
                 {canUpdate && selected.status === 'pending' ? (
-                  <label className="rounded-control bg-primary text-text-on-primary text-caption inline-flex min-h-9 cursor-pointer items-center gap-2 px-3 font-semibold">
+                  <label
+                    className={`rounded-control bg-primary text-text-on-primary text-caption focus-within:shadow-focus-ring focus-within:outline-primary inline-flex min-h-9 max-w-full items-center gap-2 px-3 font-semibold focus-within:outline focus-within:outline-2 ${uploadMutation.isPending ? 'cursor-not-allowed opacity-60' : 'cursor-pointer'}`}
+                  >
                     <Plus className="size-4" />
-                    Upload
+                    <span className="min-w-0 truncate" aria-live="polite">
+                      {uploadMutation.isPending
+                        ? 'Uploading document…'
+                        : 'Upload supporting document'}
+                    </span>
                     <input
                       className="sr-only"
                       type="file"
+                      aria-label="Upload supporting document"
                       accept=".pdf,.doc,.docx,.xls,.xlsx,.jpg,.jpeg,.png,.txt"
+                      disabled={uploadMutation.isPending}
                       onChange={(event) => {
                         const file = event.target.files?.[0]
-                        if (file) uploadMutation.mutate({ file, type: 'supporting' })
+                        if (file) {
+                          setUploadError('')
+                          uploadMutation.mutate({ file, type: 'supporting' })
+                        }
                         event.currentTarget.value = ''
                       }}
                     />
@@ -1240,12 +1371,14 @@ export function ContractsPage() {
                       <div className="flex min-w-0 items-center gap-2">
                         <FileText className="text-primary size-5 shrink-0" />
                         <div className="min-w-0">
-                          <p className="text-label text-text-primary font-semibold break-all">
+                          <p className="text-label text-text-primary font-semibold break-words">
                             {doc.original_filename}
                           </p>
                           <p className="text-caption text-text-secondary">
-                            {doc.document_type} · {Math.ceil(doc.size / 1024)} KB ·{' '}
-                            {doc.uploaded_by_name}
+                            {doc.document_type === 'executed'
+                              ? 'Executed contract'
+                              : 'Supporting document'}{' '}
+                            · {Math.ceil(doc.size / 1024)} KB · {doc.uploaded_by_name}
                           </p>
                         </div>
                       </div>
@@ -1276,29 +1409,23 @@ export function ContractsPage() {
                   No documents have been uploaded.
                 </p>
               )}
-              {canUpdate && selected.status === 'pending' ? (
-                <div className="border-border-subtle mt-3 border-t pt-3">
-                  <FormControl
-                    id="executed-document"
-                    label="Executed contract (required before signing)"
-                  >
-                    <input
-                      className="text-caption text-text-secondary block w-full"
-                      type="file"
-                      accept=".pdf,.doc,.docx,.jpg,.jpeg,.png"
-                      onChange={(event) => {
-                        const file = event.target.files?.[0]
-                        if (file) uploadMutation.mutate({ file, type: 'executed' })
-                        event.currentTarget.value = ''
-                      }}
-                    />
-                  </FormControl>
-                </div>
+              {uploadError ? (
+                <Alert tone="danger" role="alert" title="Document upload failed">
+                  {uploadError}
+                </Alert>
               ) : null}
             </Card>
             <Card className="bg-surface">
               <h3 className="text-label text-text-primary font-semibold">Lifecycle history</h3>
-              {detailEvents.data?.length ? (
+              {detailEvents.isPending ? (
+                <Skeleton variant="card" className="mt-3 h-16" />
+              ) : detailEvents.isError ? (
+                <SectionErrorState
+                  title="Lifecycle history unavailable"
+                  error={detailEvents.error}
+                  onRetry={() => void detailEvents.refetch()}
+                />
+              ) : detailEvents.data?.length ? (
                 <ol className="mt-3 space-y-3">
                   {detailEvents.data.map((event) => (
                     <li key={event.id} className="border-border-subtle border-l-2 pl-3">
@@ -1321,16 +1448,82 @@ export function ContractsPage() {
         ) : null}
       </Dialog>
       <Dialog
+        open={Boolean(deleteTarget)}
+        onOpenChange={(open) => {
+          if (!open && !deleteMutation.isPending) {
+            setDeleteTarget(null)
+            setDeleteError('')
+          }
+        }}
+        title="Delete contract?"
+        description="This permanently removes the contract and cannot be undone."
+        size="sm"
+        fitContent
+        compactOnMobile
+        dismissDisabled={deleteMutation.isPending}
+        bodyClassName="bg-surface-muted"
+        footer={
+          <div className="flex w-full flex-wrap justify-end gap-2">
+            <Button
+              variant="outline"
+              disabled={deleteMutation.isPending}
+              onClick={() => setDeleteTarget(null)}
+            >
+              Cancel
+            </Button>
+            <Button
+              variant="danger"
+              isLoading={deleteMutation.isPending}
+              disabled={!deleteTarget}
+              onClick={() => {
+                if (deleteTarget) deleteMutation.mutate(deleteTarget.id)
+              }}
+            >
+              Delete contract
+            </Button>
+          </div>
+        }
+      >
+        {deleteTarget ? (
+          <div className="space-y-3">
+            <Alert tone="danger" role="alert" title="Permanent deletion">
+              Only pending, unsigned contracts without a renewal link can be removed.
+            </Alert>
+            <Card className="bg-surface">
+              <p className="text-label text-text-primary font-semibold break-words">
+                {deleteTarget.name}
+              </p>
+              <p className="text-body-sm text-text-secondary mt-1 break-words">
+                {deleteTarget.contract_number} · Contract #{deleteTarget.id}
+              </p>
+            </Card>
+            {deleteError ? (
+              <Alert tone="danger" role="alert" title="Contract was not deleted">
+                {deleteError}
+              </Alert>
+            ) : null}
+          </div>
+        ) : null}
+      </Dialog>
+      <Dialog
         open={signOpen}
-        onOpenChange={setSignOpen}
+        onOpenChange={(open) => {
+          if (!open && !signMutation.isPending) setSignOpen(false)
+        }}
         title="Record contract signing"
         description="Confirm the signatory and signing date. An executed file must be uploaded first."
         size="sm"
         fitContent
+        compactOnMobile
+        dismissDisabled={signMutation.isPending}
         bodyClassName="bg-surface-muted"
         footer={
           <div className="flex justify-end gap-2">
-            <Button variant="outline" onClick={() => setSignOpen(false)}>
+            <Button
+              variant="outline"
+              disabled={signMutation.isPending}
+              onClick={() => setSignOpen(false)}
+            >
               Cancel
             </Button>
             <Button isLoading={signMutation.isPending} onClick={() => signMutation.mutate()}>
@@ -1339,12 +1532,29 @@ export function ContractsPage() {
           </div>
         }
       >
-        <div className="rounded-control bg-surface space-y-4 p-4">
+        <div className="rounded-control border-border-subtle bg-surface space-y-4 border p-4">
+          {signError ? (
+            <Alert tone="danger" role="alert" title="Signing could not be recorded">
+              {signError}
+            </Alert>
+          ) : null}
           <FormControl id="signatory" label="Signatory name" required>
-            <TextInput value={signatory} onChange={(e) => setSignatory(e.target.value)} />
+            <TextInput
+              value={signatory}
+              onChange={(e) => {
+                setSignatory(e.target.value)
+                setSignError('')
+              }}
+            />
           </FormControl>
           <FormControl id="sign-date" label="Signing date" required>
-            <DatePickerField value={signingDate} onValueChange={setSigningDate} />
+            <DatePickerField
+              value={signingDate}
+              onValueChange={(value) => {
+                setSigningDate(value)
+                setSignError('')
+              }}
+            />
           </FormControl>
         </div>
       </Dialog>
@@ -1355,10 +1565,16 @@ export function ContractsPage() {
         description="This action is recorded in the contract lifecycle history."
         size="sm"
         fitContent
+        compactOnMobile
+        dismissDisabled={terminateMutation.isPending}
         bodyClassName="bg-surface-muted"
         footer={
           <div className="flex justify-end gap-2">
-            <Button variant="outline" onClick={() => setTerminateOpen(false)}>
+            <Button
+              variant="outline"
+              disabled={terminateMutation.isPending}
+              onClick={() => setTerminateOpen(false)}
+            >
               Cancel
             </Button>
             <Button
@@ -1372,11 +1588,19 @@ export function ContractsPage() {
           </div>
         }
       >
-        <div className="rounded-control bg-surface p-4">
+        <div className="rounded-control border-border-subtle bg-surface space-y-3 border p-4">
+          {terminateError ? (
+            <Alert tone="danger" role="alert" title="Termination could not be recorded">
+              {terminateError}
+            </Alert>
+          ) : null}
           <FormControl id="termination-reason" label="Reason" required>
             <TextArea
               value={terminationReason}
-              onChange={(e) => setTerminationReason(e.target.value)}
+              onChange={(e) => {
+                setTerminationReason(e.target.value)
+                setTerminateError('')
+              }}
             />
           </FormControl>
         </div>
@@ -1388,10 +1612,16 @@ export function ContractsPage() {
         description="This creates a linked pending successor and marks the existing contract renewed."
         size="lg"
         fitContent
+        compactOnMobile
+        dismissDisabled={renewMutation.isPending}
         bodyClassName="bg-surface-muted"
         footer={
           <div className="flex justify-end gap-2">
-            <Button variant="outline" onClick={() => setRenewOpen(false)}>
+            <Button
+              variant="outline"
+              disabled={renewMutation.isPending}
+              onClick={() => setRenewOpen(false)}
+            >
               Cancel
             </Button>
             <Button isLoading={renewMutation.isPending} onClick={() => renewMutation.mutate()}>
@@ -1400,54 +1630,56 @@ export function ContractsPage() {
           </div>
         }
       >
-        <div className="rounded-control bg-surface space-y-3 p-4">
-          <FormControl id="renew-name" label="Renewal name" required>
-            <TextInput
-              value={draft.name}
-              onChange={(e) => setDraft({ ...draft, name: e.target.value })}
-            />
-          </FormControl>
-          <FormControl id="renew-number" label="New contract number" required>
-            <TextInput
-              value={draft.contract_number}
-              onChange={(e) => setDraft({ ...draft, contract_number: e.target.value })}
-            />
-          </FormControl>
-          <div className="tablet:grid-cols-2 grid gap-3">
-            <FormControl id="renew-type" label="Type">
-              <DropdownSelect
-                value={draft.contract_type}
-                options={contractTypes}
-                onChange={(contract_type) => setDraft({ ...draft, contract_type })}
-              />
-            </FormControl>
-            <FormControl id="renew-value" label="Value (NGN)" required>
-              <TextInput
-                type="number"
-                min="0"
-                value={draft.value}
-                onChange={(e) => setDraft({ ...draft, value: e.target.value })}
-              />
-            </FormControl>
-            <FormControl id="renew-start" label="Start date" required>
-              <DatePickerField
-                value={draft.start_date}
-                onValueChange={(start_date) => setDraft({ ...draft, start_date })}
-              />
-            </FormControl>
-            <FormControl id="renew-end" label="End date" required>
-              <DatePickerField
-                value={draft.end_date}
-                onValueChange={(end_date) => setDraft({ ...draft, end_date })}
-                min={draft.start_date}
-              />
-            </FormControl>
-          </div>
+        <div className="space-y-3">
           {fieldError ? (
-            <p role="status" className="text-body-sm text-danger">
+            <Alert tone="danger" role="alert" title="Renewal could not be created">
               {fieldError}
-            </p>
+            </Alert>
           ) : null}
+          <div className="rounded-control border-border-subtle bg-surface space-y-3 border p-4">
+            <FormControl id="renew-name" label="Renewal name" required>
+              <TextInput
+                value={draft.name}
+                onChange={(e) => patchDraft({ name: e.target.value })}
+              />
+            </FormControl>
+            <FormControl id="renew-number" label="New contract number" required>
+              <TextInput
+                value={draft.contract_number}
+                onChange={(e) => patchDraft({ contract_number: e.target.value })}
+              />
+            </FormControl>
+            <div className="tablet:grid-cols-2 grid gap-3">
+              <FormControl id="renew-type" label="Type">
+                <DropdownSelect
+                  value={draft.contract_type}
+                  options={contractTypes}
+                  onChange={(contract_type) => patchDraft({ contract_type })}
+                />
+              </FormControl>
+              <FormControl id="renew-value" label="Value (NGN)" required>
+                <TextInput
+                  type="number"
+                  min="0"
+                  value={draft.value}
+                  onChange={(e) => patchDraft({ value: e.target.value })}
+                />
+              </FormControl>
+              <FormControl id="renew-start" label="Start date" required>
+                <DatePickerField
+                  value={draft.start_date}
+                  onValueChange={(start_date) => patchDraft({ start_date })}
+                />
+              </FormControl>
+              <FormControl id="renew-end" label="End date" required>
+                <DatePickerField
+                  value={draft.end_date}
+                  onValueChange={(end_date) => patchDraft({ end_date })}
+                  min={draft.start_date}
+                />
+              </FormControl>
+            </div>
+          </div>
         </div>
       </Dialog>
     </PageLayout>
