@@ -8,7 +8,6 @@ import {
 import {
   isMarketingWorkspaceHref,
   isServicesWorkspaceHref,
-  marketingRootRedirectHref,
   resolvePostLoginTarget,
   resolveWorkspaceEntryTarget,
   safeInternalTarget,
@@ -19,16 +18,9 @@ import type { AuthenticatedSession } from './session'
 const origin = 'https://os.example.com'
 
 describe('workspace deep links', () => {
-  it('recognizes Marketing routes under the shared application host', () => {
+  it('recognizes only Marketing-prefixed routes', () => {
     expect(isMarketingWorkspaceHref('/marketing/campaigns?status=active')).toBe(true)
     expect(isMarketingWorkspaceHref('/company/branch')).toBe(false)
-  })
-
-  it('preserves search and hash when redirecting the Marketing root', () => {
-    expect(marketingRootRedirectHref({ searchStr: '?campaign=spring', hash: 'contact' })).toBe(
-      '/marketing/dashboard?campaign=spring#contact',
-    )
-    expect(marketingRootRedirectHref({ searchStr: '', hash: '' })).toBe('/marketing/dashboard')
   })
 })
 const destinations: ProtectedDestination[] = [
@@ -101,13 +93,10 @@ describe('auth navigation', () => {
 
   it('registers sidebar destinations and exposes the Company and HR dashboards first', () => {
     const sidebar = PROTECTED_DESTINATIONS.filter((destination) => destination.inSidebar)
-    expect(sidebar).toHaveLength(77)
+    expect(sidebar).toHaveLength(50)
     expect(sidebar.filter((destination) => destination.group === 'Dashboard')).toHaveLength(11)
     expect(sidebar.filter((destination) => destination.group === 'Company')).toHaveLength(15)
     expect(sidebar.filter((destination) => destination.group === 'HR/Admin')).toHaveLength(16)
-    expect(sidebar.filter((destination) => destination.group === 'Marketing & Sales')).toHaveLength(
-      27,
-    )
     expect(sidebar.filter((destination) => destination.group === 'Operations')).toHaveLength(8)
     expect(sidebar.find((destination) => destination.path === '/company/overview')?.order).toBe(9)
     expect(sidebar.find((destination) => destination.path === '/hr')?.order).toBe(29)
@@ -118,10 +107,6 @@ describe('auth navigation', () => {
       PROTECTED_DESTINATIONS.some((destination) => destination.path === '/company/roles/$roleId'),
     ).toBe(true)
     expect(sidebar.some((destination) => destination.path === '/company/partners')).toBe(true)
-    expect(sidebar.some((destination) => destination.path === '/marketing/campaigns')).toBe(true)
-    expect(sidebar.some((destination) => destination.path === '/marketing/funnel-audit')).toBe(
-      false,
-    )
     expect(
       PROTECTED_DESTINATIONS.find((destination) => destination.path === '/company/knowledge-base')
         ?.inSidebar,
@@ -177,10 +162,17 @@ describe('auth navigation', () => {
       resolvePostLoginTarget(
         '/marketing/campaigns?tab=active',
         session({ marketing_campaigns: ['list'] }),
+        destinations,
+        origin,
       ),
     ).toBe('/marketing/campaigns?tab=active')
     expect(
-      resolvePostLoginTarget('/marketing/campaigns', session({ hr_employees: ['list'] })),
+      resolvePostLoginTarget(
+        '/marketing/campaigns',
+        session({ hr_employees: ['list'] }),
+        destinations,
+        origin,
+      ),
     ).toBe('/dashboard')
   })
 

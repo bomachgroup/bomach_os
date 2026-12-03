@@ -20,8 +20,8 @@ import {
 import { authSessionQueryOptions, hasPermission } from '@/shared/auth/session'
 import { getWorkspaceMode } from '@/shared/auth/workspace-mode'
 import {
+  isMarketingWorkspaceHref,
   isServicesWorkspaceHref,
-  marketingRootRedirectHref,
   resolveWorkspaceEntryTarget,
 } from '@/shared/auth/navigation'
 import {
@@ -530,7 +530,7 @@ const loginRoute = createRoute({
         (location.search as { returnTo?: string }).returnTo,
         session,
       )
-      if (isServicesWorkspaceHref(destination)) {
+      if (isServicesWorkspaceHref(destination) || isMarketingWorkspaceHref(destination)) {
         throw redirect({
           to: '/splash',
           search: { returnTo: destination },
@@ -1676,7 +1676,6 @@ const personalSiteReportEditRoute = createRoute({
 
 const protectedDestinationRoutes = PROTECTED_DESTINATIONS.filter(
   ({ path }) =>
-    path !== '/marketing' &&
     path !== '/dashboard/my-profile' &&
     path !== '/operations' &&
     path !== '/works/projects' &&
@@ -1746,21 +1745,6 @@ const protectedDestinationRoutes = PROTECTED_DESTINATIONS.filter(
     }) as AnyRoute,
 )
 
-const marketingRootDestination = PROTECTED_DESTINATIONS.find(
-  (destination) => destination.path === '/marketing',
-)!
-const marketingRootRoute = createRoute({
-  getParentRoute: () => protectedLayoutRoute,
-  path: '/marketing',
-  beforeLoad: async ({ context, location }) => {
-    await requireProtectedDestination(context, location, marketingRootDestination)
-    throw redirect({
-      href: marketingRootRedirectHref(location),
-      replace: true,
-    })
-  },
-})
-
 const routeTree = rootRoute.addChildren([
   indexRoute,
   splashRoute,
@@ -1779,7 +1763,6 @@ const routeTree = rootRoute.addChildren([
   partnersAliasRoute,
   protectedLayoutRoute.addChildren([
     noAccessRoute,
-    marketingRootRoute,
     myTasksRoute,
     myLoansRoute,
     myPayRoute,

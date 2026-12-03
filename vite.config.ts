@@ -52,6 +52,12 @@ export default defineConfig(({ mode }) => {
           ws: true,
           rewrite: (path) => path.replace(/^\/services(?=\?|$)/, '/services/'),
         },
+        '/marketing': {
+          target: env.BOMACH_MARKETING_DEV_ORIGIN || 'http://127.0.0.1:5177',
+          changeOrigin: true,
+          ws: true,
+          rewrite: (path) => path.replace(/^\/marketing(?=\?|$)/, '/marketing/'),
+        },
       },
     },
   }

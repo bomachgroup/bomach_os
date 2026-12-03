@@ -5,9 +5,8 @@ export interface PermissionRequirement {
   action: string
 }
 
-export type NavigationGroup =
-  'Dashboard' | 'Company' | 'HR/Admin' | 'Marketing & Sales' | 'Operations'
-export type NavigationSection = 'Workspace' | 'People' | 'Revenue' | 'Operations'
+export type NavigationGroup = 'Dashboard' | 'Company' | 'HR/Admin' | 'Operations'
+export type NavigationSection = 'Workspace' | 'People' | 'Operations'
 export type NavigationCategoryId =
   | 'my-work-output'
   | 'my-work-time'
@@ -21,17 +20,6 @@ export type NavigationCategoryId =
   | 'hr-operations'
   | 'hr-performance'
   | 'hr-recognition'
-  | 'revenue-integrated-work'
-  | 'revenue-execution'
-  | 'revenue-overview'
-  | 'revenue-controls'
-  | 'revenue-marketing'
-  | 'revenue-operations'
-  | 'revenue-team'
-  | 'revenue-enablement-growth'
-  | 'revenue-commercial-operations'
-  | 'revenue-governance'
-  | 'revenue-campaign-operations'
 
 export interface NavigationCategoryDefinition {
   id: NavigationCategoryId
@@ -59,19 +47,6 @@ export const NAVIGATION_CATEGORIES: Record<
     { id: 'hr-operations', label: 'HR operations' },
     { id: 'hr-performance', label: 'Performance & reporting' },
     { id: 'hr-recognition', label: 'Recognition & employee relations' },
-  ],
-  'Marketing & Sales': [
-    { id: 'revenue-integrated-work', label: 'Integrated work' },
-    { id: 'revenue-execution', label: 'Revenue execution' },
-    { id: 'revenue-overview', label: 'Overview' },
-    { id: 'revenue-controls', label: 'Revenue controls' },
-    { id: 'revenue-marketing', label: 'Marketing' },
-    { id: 'revenue-operations', label: 'Operations' },
-    { id: 'revenue-team', label: 'Team' },
-    { id: 'revenue-enablement-growth', label: 'Enablement & growth' },
-    { id: 'revenue-commercial-operations', label: 'Commercial operations' },
-    { id: 'revenue-governance', label: 'Governance' },
-    { id: 'revenue-campaign-operations', label: 'Campaign operations' },
   ],
   Operations: [],
 }
@@ -132,34 +107,6 @@ const categoryByPath: Partial<Record<string, NavigationCategoryId>> = {
   '/company/enugu': 'company-organization',
   '/company/roles/detail': 'hr-workforce',
   '/company/roles/$roleId': 'hr-workforce',
-  '/marketing': 'revenue-overview',
-  '/marketing/lead-journal': 'revenue-integrated-work',
-  '/marketing/revenue-command': 'revenue-execution',
-  '/marketing/daily-execution': 'revenue-execution',
-  '/marketing/turnaround': 'revenue-execution',
-  '/marketing/dashboard': 'revenue-overview',
-  '/marketing/okrs': 'revenue-overview',
-  '/marketing/lead-control': 'revenue-controls',
-  '/marketing/forecast': 'revenue-controls',
-  '/marketing/pipeline': 'revenue-marketing',
-  '/marketing/campaigns': 'revenue-marketing',
-  '/marketing/calendar': 'revenue-marketing',
-  '/marketing/media': 'revenue-marketing',
-  '/marketing/partners': 'revenue-operations',
-  '/marketing/analytics': 'revenue-operations',
-  '/marketing/support': 'revenue-operations',
-  '/marketing/team': 'revenue-team',
-  '/marketing/new-lead': 'revenue-team',
-  '/marketing/playbooks': 'revenue-enablement-growth',
-  '/marketing/coaching': 'revenue-enablement-growth',
-  '/marketing/content-studio': 'revenue-enablement-growth',
-  '/marketing/email-center': 'revenue-commercial-operations',
-  '/marketing/media-register': 'revenue-commercial-operations',
-  '/marketing/handoff': 'revenue-commercial-operations',
-  '/marketing/realtor-portal': 'revenue-commercial-operations',
-  '/marketing/partner-portal': 'revenue-commercial-operations',
-  '/marketing/approvals': 'revenue-governance',
-  '/marketing/marketing-meetings': 'revenue-campaign-operations',
 }
 
 /** A single source for protected route guards, sidebar entries, breadcrumbs and landing order. */
@@ -203,14 +150,7 @@ function destination(
     ...(navigationLabel ? { navigationLabel } : {}),
     ...(categoryByPath[path] ? { navigationCategory: categoryByPath[path] } : {}),
     group,
-    section:
-      group === 'Operations'
-        ? 'Operations'
-        : group === 'HR/Admin'
-          ? 'People'
-          : group === 'Marketing & Sales'
-            ? 'Revenue'
-            : 'Workspace',
+    section: group === 'Operations' ? 'Operations' : group === 'HR/Admin' ? 'People' : 'Workspace',
     requiredPermissions,
     ...(requiredAllPermissions.length ? { requiredAllPermissions } : {}),
     ...(excludedPermissions.length ? { excludedPermissions } : {}),
@@ -943,279 +883,12 @@ export const PROTECTED_DESTINATIONS: ProtectedDestination[] = [
     112,
     false,
   ),
-  destination(
-    '/marketing',
-    'Marketing home',
-    'Marketing & Sales',
-    any(p('marketing_campaigns', 'list'), p('stats', 'view')),
-    ['marketing_campaigns'],
-    'broadcast',
-    129,
-    false,
-  ),
-  // Marketing & Sales shares this application session and backend. The original
-  // pages remain protected placeholders until each screen is ported.
-  destination(
-    '/marketing/lead-journal',
-    'Lead 360 journal',
-    'Marketing & Sales',
-    any(p('leads', 'list')),
-    ['leads'],
-    'report',
-    130,
-  ),
-  destination(
-    '/marketing/revenue-command',
-    'Revenue command',
-    'Marketing & Sales',
-    any(p('stats', 'view')),
-    ['stats'],
-    'chart',
-    131,
-  ),
-  destination(
-    '/marketing/daily-execution',
-    'Daily execution',
-    'Marketing & Sales',
-    any(p('tasks', 'list'), p('tasks', 'list_own')),
-    ['tasks'],
-    'task',
-    132,
-  ),
-  destination(
-    '/marketing/turnaround',
-    '13-week turnaround',
-    'Marketing & Sales',
-    any(p('stats', 'view')),
-    ['stats'],
-    'chart',
-    133,
-  ),
-  destination(
-    '/marketing/dashboard',
-    'Command centre',
-    'Marketing & Sales',
-    any(p('marketing_campaigns', 'list'), p('stats', 'view')),
-    ['marketing_campaigns'],
-    'home',
-    134,
-  ),
-  destination(
-    '/marketing/okrs',
-    'OKRs & targets',
-    'Marketing & Sales',
-    any(p('kpis', 'list')),
-    ['kpis'],
-    'target',
-    135,
-  ),
-  destination(
-    '/marketing/lead-control',
-    'Lead control tower',
-    'Marketing & Sales',
-    any(p('leads', 'list')),
-    ['leads'],
-    'target',
-    136,
-  ),
-  destination(
-    '/marketing/forecast',
-    'Forecast & coverage',
-    'Marketing & Sales',
-    any(p('budgets', 'list')),
-    ['budgets'],
-    'chart',
-    137,
-  ),
-  destination(
-    '/marketing/pipeline',
-    'CRM Pipeline',
-    'Marketing & Sales',
-    any(p('leads', 'list')),
-    ['leads'],
-    'workflow',
-    138,
-  ),
-  destination(
-    '/marketing/campaigns',
-    'Campaigns',
-    'Marketing & Sales',
-    any(p('marketing_campaigns', 'list')),
-    ['marketing_campaigns'],
-    'broadcast',
-    139,
-  ),
-  destination(
-    '/marketing/calendar',
-    'Content calendar',
-    'Marketing & Sales',
-    any(p('marketing_campaigns', 'list')),
-    ['marketing_campaigns'],
-    'calendar',
-    140,
-  ),
-  destination(
-    '/marketing/media',
-    'Media library',
-    'Marketing & Sales',
-    any(p('documents', 'list')),
-    ['documents'],
-    'assets',
-    141,
-  ),
-  destination(
-    '/marketing/partners',
-    'Partners & media',
-    'Marketing & Sales',
-    any(p('partners', 'list'), p('marketing_campaigns', 'list')),
-    ['marketing_campaigns'],
-    'people',
-    142,
-  ),
-  destination(
-    '/marketing/analytics',
-    'Analytics',
-    'Marketing & Sales',
-    any(p('stats', 'view')),
-    ['stats'],
-    'chart',
-    143,
-  ),
-  destination(
-    '/marketing/support',
-    'Support',
-    'Marketing & Sales',
-    any(p('clients', 'list')),
-    ['clients'],
-    'people',
-    144,
-  ),
-  destination(
-    '/marketing/team',
-    'Team directory',
-    'Marketing & Sales',
-    any(p('employees', 'list'), p('employees', 'view_own')),
-    ['employees'],
-    'people',
-    145,
-  ),
-  destination(
-    '/marketing/new-lead',
-    'New lead',
-    'Marketing & Sales',
-    any(p('leads', 'list')),
-    ['leads'],
-    'user',
-    146,
-  ),
-  destination(
-    '/marketing/playbooks',
-    'Sales playbooks',
-    'Marketing & Sales',
-    any(p('marketing_campaigns', 'list')),
-    ['marketing_campaigns'],
-    'book',
-    147,
-  ),
-  destination(
-    '/marketing/coaching',
-    'Coaching',
-    'Marketing & Sales',
-    any(p('training_programs', 'list')),
-    ['training_programs'],
-    'training',
-    148,
-  ),
-  destination(
-    '/marketing/content-studio',
-    'Content revenue studio',
-    'Marketing & Sales',
-    any(p('content', 'list'), p('marketing_campaigns', 'list')),
-    ['marketing_campaigns'],
-    'page',
-    149,
-  ),
-  destination(
-    '/marketing/email-center',
-    'Email marketing',
-    'Marketing & Sales',
-    any(p('marketing_campaigns', 'list')),
-    ['marketing_campaigns'],
-    'email',
-    150,
-  ),
-  destination(
-    '/marketing/media-register',
-    'Traditional media register',
-    'Marketing & Sales',
-    any(p('marketing_campaigns', 'list')),
-    ['marketing_campaigns'],
-    'book',
-    151,
-  ),
-  destination(
-    '/marketing/handoff',
-    'Sales handoffs',
-    'Marketing & Sales',
-    any(p('clients', 'list')),
-    ['clients'],
-    'workflow',
-    152,
-  ),
-  destination(
-    '/marketing/realtor-portal',
-    'External realtors',
-    'Marketing & Sales',
-    any(p('partners', 'list'), p('marketing_campaigns', 'list')),
-    ['marketing_campaigns'],
-    'people',
-    153,
-  ),
-  destination(
-    '/marketing/partner-portal',
-    'Partner work portal',
-    'Marketing & Sales',
-    any(p('partners', 'list'), p('marketing_campaigns', 'list')),
-    ['marketing_campaigns'],
-    'people',
-    154,
-  ),
-  destination(
-    '/marketing/approvals',
-    'Approval center',
-    'Marketing & Sales',
-    any(p('approval_flows', 'list')),
-    ['approval_flows'],
-    'approvals',
-    155,
-  ),
-  destination(
-    '/marketing/marketing-meetings',
-    'Marketing meetings',
-    'Marketing & Sales',
-    any(p('meetings', 'list'), p('marketing_campaigns', 'list')),
-    ['marketing_campaigns'],
-    'calendar',
-    156,
-  ),
-  // Existing lead notifications target this detail path; keep that route internal.
-  destination(
-    '/marketing/leads-detail',
-    'Lead details',
-    'Marketing & Sales',
-    any(p('leads', 'view'), p('leads', 'list')),
-    [],
-    'people',
-    157,
-    false,
-  ),
 ]
 
 export const NAVIGATION_GROUPS: readonly NavigationGroup[] = [
   'Dashboard',
   'Company',
   'HR/Admin',
-  'Marketing & Sales',
   'Operations',
 ]
 
@@ -1224,9 +897,7 @@ export function destinationForPath(pathname: string): ProtectedDestination | und
 }
 
 export function matchDestinationPath(pattern: string, pathname: string): boolean {
-  if (!pattern.includes('$')) {
-    return pattern === pathname || (pattern !== '/' && `${pattern}/` === pathname)
-  }
+  if (!pattern.includes('$')) return pattern === pathname
   const expression = new RegExp(
     `^${pattern
       .split('/')

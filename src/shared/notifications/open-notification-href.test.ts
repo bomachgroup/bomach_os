@@ -26,16 +26,4 @@ describe('openNotificationHref', () => {
       hash: undefined,
     })
   })
-
-  it('opens Marketing notification destinations through the shared router', () => {
-    const navigate = vi.fn()
-
-    openNotificationHref('/marketing/campaigns?tab=active#calendar', navigate)
-
-    expect(navigate).toHaveBeenCalledWith({
-      to: '/marketing/campaigns',
-      search: { tab: 'active' },
-      hash: '#calendar',
-    })
-  })
 })

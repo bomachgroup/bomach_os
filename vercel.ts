@@ -46,6 +46,15 @@ export const config: VercelConfig = {
       '/services/(.*)',
       'https://services-mocha-xi.vercel.app/__bomach_shared/services/$1',
     ),
+    // Marketing remains an independent deployment and is composed under the Bomach host.
+    routes.rewrite(
+      '/marketing',
+      'https://marketing-wine-alpha.vercel.app/__bomach_shared/marketing/',
+    ),
+    routes.rewrite(
+      '/marketing/(.*)',
+      'https://marketing-wine-alpha.vercel.app/__bomach_shared/marketing/$1',
+    ),
     // Let Vercel return a real missing-file response for old/missing Vite
     // chunks instead of disguising the missing asset as the SPA HTML.
     // Revalidating the HTML also makes a recovery reload pick up the newest
@@ -55,8 +64,8 @@ export const config: VercelConfig = {
   headers: [
     {
       // Browser routes receive fresh app HTML; leave API, media, bundles, and
-      // separately deployed Services responses under their own cache policy.
-      source: '/((?!api/|media/|assets/|services(?:/|$)).*)',
+      // separately deployed Services/Marketing responses under their own cache policy.
+      source: '/((?!api/|media/|assets/|services(?:/|$)|marketing(?:/|$)).*)',
       headers: [{ key: 'Cache-Control', value: 'no-cache' }],
     },
     {
