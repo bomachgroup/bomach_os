@@ -1,13 +1,5 @@
-import {
-  useEffect,
-  useId,
-  useMemo,
-  useRef,
-  useState,
-  type KeyboardEvent as ReactKeyboardEvent,
-  type RefObject,
-} from 'react'
-import { Link, useNavigate } from '@tanstack/react-router'
+import { useEffect, useId, useRef, useState } from 'react'
+import { Link } from '@tanstack/react-router'
 
 import { Button } from '@/shared/ui/button'
 import { Tooltip } from '@/shared/ui/tooltip'
@@ -17,10 +9,11 @@ import {
   NAVIGATION_GROUPS,
   type NavigationCategoryId,
   type NavigationGroup,
+  type NavigationSection,
   type ProtectedDestination,
 } from '@/app/navigation/route-manifest'
 import { ShellIcon } from './shell-icons'
-import { navigationCategoryLabel, navigationGroupLabel } from './shell-utils'
+import { navigationGroupLabel } from './shell-utils'
 
 export interface SidebarPreferences {
   collapsed: boolean
@@ -35,37 +28,189 @@ function navigationTitle(destination: ProtectedDestination) {
   return destination.navigationLabel ?? destination.title
 }
 
+const sectionTone: Record<
+  NavigationSection,
+  { text: string; active: string; border: string; guide: string; branch: string; dot: string }
+> = {
+  Workspace: {
+    text: 'text-primary',
+    active: 'bg-primary-subtle/80',
+    border: 'border-primary/20',
+    guide: 'border-primary-soft/80',
+    branch: 'bg-primary/40',
+    dot: 'bg-primary',
+  },
+  People: {
+    text: 'text-nav-area-people',
+    active: 'bg-nav-area-people-soft',
+    border: 'border-nav-area-people-line',
+    guide: 'border-nav-area-people-line',
+    branch: 'bg-nav-area-people/45',
+    dot: 'bg-nav-area-people',
+  },
+  Operations: {
+    text: 'text-nav-area-operations',
+    active: 'bg-nav-area-operations-soft',
+    border: 'border-nav-area-operations-line',
+    guide: 'border-nav-area-operations-line',
+    branch: 'bg-nav-area-operations/45',
+    dot: 'bg-nav-area-operations',
+  },
+  Revenue: {
+    text: 'text-nav-area-revenue',
+    active: 'bg-nav-area-revenue-soft',
+    border: 'border-nav-area-revenue-line',
+    guide: 'border-nav-area-revenue-line',
+    branch: 'bg-nav-area-revenue/45',
+    dot: 'bg-nav-area-revenue',
+  },
+  Insights: {
+    text: 'text-nav-area-insights',
+    active: 'bg-nav-area-insights-soft',
+    border: 'border-nav-area-insights-line',
+    guide: 'border-nav-area-insights-line',
+    branch: 'bg-nav-area-insights/45',
+    dot: 'bg-nav-area-insights',
+  },
+}
+
+export type SidebarModule = 'Company' | 'HR' | 'Operations' | 'Marketing'
+export type SidebarView = SidebarModule | null
+export type SidebarFocusTarget = 'areas' | 'favorites' | 'my-work' | `module-${SidebarModule}`
+
+const marketingTone = {
+  text: 'text-nav-area-marketing',
+  active: 'bg-nav-area-marketing-soft',
+  border: 'border-nav-area-marketing-line',
+  guide: 'border-nav-area-marketing-line',
+  branch: 'bg-nav-area-marketing/45',
+  dot: 'bg-nav-area-marketing',
+}
+
+const moduleDefinitions: Record<
+  SidebarModule,
+  { group: NavigationGroup; section: NavigationSection; icon: string }
+> = {
+  Company: { group: 'Company', section: 'Workspace', icon: 'building' },
+  HR: { group: 'HR/Admin', section: 'People', icon: 'people' },
+  Operations: { group: 'Operations', section: 'Operations', icon: 'briefcase' },
+  Marketing: { group: 'Marketing & Sales', section: 'Revenue', icon: 'broadcast' },
+}
+
+const moduleTone: Record<SidebarModule, (typeof sectionTone)[NavigationSection]> = {
+  Company: sectionTone.Workspace,
+  HR: sectionTone.People,
+  Operations: sectionTone.Operations,
+  Marketing: marketingTone,
+}
+
+const deferredModules = [
+  { id: 'Services', label: 'Services', icon: 'briefcase', disabled: true },
+  { id: 'Finance', label: 'Finance', icon: 'money', disabled: true },
+] as const
+
+type SidebarAreaEntry =
+  | {
+      id: SidebarModule
+      label: SidebarModule
+      icon: string
+      disabled: false
+    }
+  | (typeof deferredModules)[number]
+
 export function Sidebar({
   activePath,
   expandedPath = activePath,
   destinations,
   preferences,
   onPreferencesChange,
-  searchQuery,
-  onSearchQueryChange,
-  searchInputRef,
   onOpenSearch,
   onNavigate,
   onCloseDrawer,
+  onToggleCollapse,
+  focusedGroup,
+  onFocusGroup,
+  selectedModule,
+  onSelectModule,
+  onFocusSidebarTarget,
 }: {
   activePath: string
   expandedPath?: string
   destinations: ProtectedDestination[]
   preferences: SidebarPreferences
   onPreferencesChange: (updater: (current: SidebarPreferences) => SidebarPreferences) => void
-  searchQuery: string
-  onSearchQueryChange: (query: string) => void
-  searchInputRef: RefObject<HTMLInputElement | null>
   onOpenSearch: () => void
   onNavigate: () => void
   onCloseDrawer?: () => void
+  onToggleCollapse?: () => void
+  focusedGroup?: NavigationGroup | null
+  onFocusGroup?: (group: NavigationGroup, scrollIntoView: boolean) => void
+  selectedModule: SidebarView
+  onSelectModule: (module: SidebarView) => void
+  onFocusSidebarTarget: (target: SidebarFocusTarget) => void
 }) {
   const collapsed = preferences.collapsed && !onCloseDrawer
   const currentDestination = destinationForPath(expandedPath)
   const activeDestination = destinationForPath(activePath)
   const pinned = destinations.filter((item) => preferences.pinnedPaths.includes(item.path))
+  const areaEntries: SidebarAreaEntry[] = [
+    ...(['Company', 'HR', 'Operations', 'Marketing'] as const)
+      .filter((module) =>
+        destinations.some((item) => item.group === moduleDefinitions[module].group),
+      )
+      .map((module) => ({
+        id: module,
+        label: module,
+        icon: moduleDefinitions[module].icon,
+        disabled: false as const,
+      })),
+    ...deferredModules,
+  ]
+  const selectedDefinition = selectedModule ? moduleDefinitions[selectedModule] : null
+  const selectedTone = selectedModule ? moduleTone[selectedModule] : null
+  const myWorkDestinations = destinations.filter(
+    (item) => item.group === 'Dashboard' && item.path !== '/dashboard',
+  )
+  const defaultMyWorkCategory = NAVIGATION_CATEGORIES.Dashboard.find((category) =>
+    myWorkDestinations.some((destination) => destination.navigationCategory === category.id),
+  )
+  const defaultExpandedCategories = new Set(
+    NAVIGATION_GROUPS.map(
+      (group) =>
+        NAVIGATION_CATEGORIES[group].find((category) =>
+          destinations.some(
+            (destination) =>
+              destination.group === group && destination.navigationCategory === category.id,
+          ),
+        )?.id,
+    ).filter((category): category is NavigationCategoryId => Boolean(category)),
+  )
+
+  function selectModule(module: SidebarModule | null) {
+    onSelectModule(module)
+    onFocusSidebarTarget(module ? `module-${module}` : 'areas')
+    if (collapsed) {
+      onPreferencesChange((current) => ({ ...current, collapsed: false }))
+    }
+    if (module) {
+      const group = moduleDefinitions[module].group
+      onPreferencesChange((current) => ({
+        ...current,
+        expandedGroups: [...new Set([...current.expandedGroups, group])],
+        collapsedGroups: current.collapsedGroups.filter((item) => item !== group),
+      }))
+    }
+  }
+
+  function focusShortcut(target: 'favorites' | 'my-work') {
+    onFocusSidebarTarget(target)
+    if (collapsed) {
+      onPreferencesChange((current) => ({ ...current, collapsed: false }))
+    }
+  }
 
   function toggleGroup(group: NavigationGroup) {
+    onFocusGroup?.(group, collapsed)
     if (collapsed) {
       onPreferencesChange((current) => ({
         ...current,
@@ -118,8 +263,11 @@ export function Sidebar({
   }
 
   function toggleCategory(category: NavigationCategoryId) {
+    const defaultOpen =
+      defaultExpandedCategories.has(category) && preferences.expandedCategories.length === 0
     const isOpen =
       preferences.expandedCategories.includes(category) ||
+      (defaultOpen && !preferences.collapsedCategories.includes(category)) ||
       (currentDestination?.navigationCategory === category &&
         !preferences.collapsedCategories.includes(category))
     onPreferencesChange((current) => ({
@@ -156,18 +304,24 @@ export function Sidebar({
             variant="outline"
             size="icon"
             aria-label="Search pages"
-            title="Search pages"
+            title="Search pages (Ctrl/Cmd K)"
             onClick={onOpenSearch}
             leadingIcon={<ShellIcon name="search" className="size-[18px] shrink-0" />}
           />
         ) : (
-          <SidebarSearch
-            query={searchQuery}
-            onQueryChange={onSearchQueryChange}
-            inputRef={searchInputRef}
-            destinations={destinations}
-            onSelect={activateDestination}
-          />
+          <Button
+            variant="outline"
+            className="min-h-10 w-full justify-start gap-2 px-3"
+            aria-label="Search pages"
+            title="Search pages (Ctrl/Cmd K)"
+            onClick={onOpenSearch}
+            leadingIcon={<ShellIcon name="search" className="size-[18px] shrink-0" />}
+          >
+            <span className="min-w-0 flex-1 truncate text-left">Search pages</span>
+            <kbd className="bg-surface-muted text-text-muted rounded-xs px-1.5 py-0.5 text-[10px]">
+              Ctrl/⌘ K
+            </kbd>
+          </Button>
         )}
       </div>
 
@@ -175,229 +329,478 @@ export function Sidebar({
         aria-label="Main navigation"
         className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-2 pt-3 pb-4"
       >
-        {pinned.length > 0 && !collapsed ? (
-          <section
-            aria-label="Pinned destinations"
-            className="bg-surface-muted/35 border-border-subtle rounded-surface mb-5 border p-2"
-          >
-            <h2 className="text-overline text-text-muted flex items-center gap-2 px-2 pt-1 pb-2">
-              <ShellIcon name="pin" className="size-3.5" />
-              PINNED
-            </h2>
-            <div className="space-y-1">
-              {pinned.map((item) => (
-                <NavigationLink
-                  key={`pinned-${item.path}`}
-                  destination={item}
-                  activePath={activePath}
-                  collapsed={false}
-                  onNavigate={() => activateDestination(item)}
-                  pinned
-                  onTogglePin={togglePin}
-                />
-              ))}
-            </div>
-          </section>
-        ) : null}
+        {collapsed ? (
+          <div className="flex flex-col items-center gap-1" aria-label="Navigation shortcuts">
+            <Tooltip content="All modules" placement="right" showDelayMs={1000}>
+              <button
+                type="button"
+                className={`nav-area-rail-button rounded-control focus-visible:shadow-focus-ring flex size-11 items-center justify-center border transition-colors focus-visible:outline-none ${selectedModule === null ? 'bg-primary-subtle border-primary/20 text-primary' : 'text-text-secondary hover:bg-surface-muted hover:text-text-primary border-transparent'}`}
+                aria-label="All modules"
+                aria-pressed={selectedModule === null}
+                onClick={() => selectModule(null)}
+              >
+                <ShellIcon name="workspace" className="size-5" />
+              </button>
+            </Tooltip>
+            {areaEntries.map((entry) => {
+              const tone = entry.disabled ? null : moduleTone[entry.id]
+              const active = !entry.disabled && selectedModule === entry.id
+              const button = (
+                <button
+                  type="button"
+                  disabled={entry.disabled}
+                  className={`nav-area-rail-button rounded-control focus-visible:shadow-focus-ring flex size-11 items-center justify-center border transition-colors focus-visible:outline-none ${entry.disabled ? 'text-text-muted cursor-not-allowed border-transparent opacity-45' : active && tone ? `${tone.active} ${tone.border} ${tone.text}` : 'text-text-secondary hover:bg-surface-muted hover:text-text-primary border-transparent'}`}
+                  aria-label={
+                    entry.disabled ? `${entry.label}, coming soon` : `${entry.label} module`
+                  }
+                  aria-pressed={entry.disabled ? undefined : active}
+                  onClick={entry.disabled ? undefined : () => selectModule(entry.id)}
+                >
+                  <ShellIcon name={entry.icon} className="size-5" />
+                </button>
+              )
+              return (
+                <Tooltip
+                  key={entry.id}
+                  content={entry.disabled ? `${entry.label} · Coming soon` : entry.label}
+                  placement="right"
+                  showDelayMs={1000}
+                >
+                  {button}
+                </Tooltip>
+              )
+            })}
+            {selectedModule === null && (pinned.length > 0 || myWorkDestinations.length > 0) ? (
+              <span className="bg-border-subtle my-2 h-px w-8" aria-hidden="true" />
+            ) : null}
+            {selectedModule === null && pinned.length > 0 ? (
+              <Tooltip content="Favorites" placement="right" showDelayMs={1000}>
+                <button
+                  type="button"
+                  className="nav-area-rail-button text-text-secondary hover:bg-surface-muted hover:text-primary focus-visible:shadow-focus-ring rounded-control flex size-11 items-center justify-center border border-transparent focus-visible:outline-none"
+                  aria-label="Focus Favorites"
+                  onClick={() => focusShortcut('favorites')}
+                >
+                  <ShellIcon name="pin" className="size-5" />
+                </button>
+              </Tooltip>
+            ) : null}
+            {selectedModule === null && myWorkDestinations.length > 0 ? (
+              <Tooltip content="My Work" placement="right" showDelayMs={1000}>
+                <button
+                  type="button"
+                  className="nav-area-rail-button text-text-secondary hover:bg-surface-muted hover:text-primary focus-visible:shadow-focus-ring rounded-control flex size-11 items-center justify-center border border-transparent focus-visible:outline-none"
+                  aria-label="Focus My Work"
+                  onClick={() => focusShortcut('my-work')}
+                >
+                  <ShellIcon name="task" className="size-5" />
+                </button>
+              </Tooltip>
+            ) : null}
+          </div>
+        ) : (
+          <div className="space-y-4">
+            {selectedModule === null && pinned.length > 0 ? (
+              <section
+                aria-label="Favorites"
+                data-sidebar-focus="favorites"
+                tabIndex={-1}
+                className="bg-surface-muted/35 border-border-subtle rounded-surface border p-2 focus-visible:outline-none"
+              >
+                <h2 className="text-overline text-text-muted flex items-center gap-2 px-2 pt-1 pb-2">
+                  <ShellIcon name="pin" className="size-3.5" />
+                  FAVORITES
+                </h2>
+                <div className="space-y-1">
+                  {pinned.map((item) => (
+                    <NavigationLink
+                      key={`pinned-${item.path}`}
+                      destination={item}
+                      activePath={activePath}
+                      collapsed={false}
+                      onNavigate={() => activateDestination(item)}
+                      pinned
+                      onTogglePin={togglePin}
+                      suppressCurrent
+                    />
+                  ))}
+                </div>
+              </section>
+            ) : null}
 
-        {(['Workspace', 'People', 'Revenue', 'Operations'] as const).map((section) => {
-          const sectionDestinations = destinations.filter((item) => item.section === section)
-          const primaryDestinations = sectionDestinations.filter(
-            (item) => item.path === '/dashboard',
-          )
-          const groups = NAVIGATION_GROUPS.filter((group) =>
-            sectionDestinations.some((item) => item.group === group && item.path !== '/dashboard'),
-          )
-          if (groups.length === 0 && primaryDestinations.length === 0) return null
-          return (
-            <section
-              key={section}
-              aria-label={section}
-              className={
-                section !== 'Workspace' ? 'border-border-subtle mt-4 mb-4 border-t pt-4' : 'mb-4'
-              }
-            >
-              {!collapsed ? (
+            {selectedModule === null && myWorkDestinations.length > 0 ? (
+              <section
+                aria-label="My Work"
+                data-sidebar-focus="my-work"
+                tabIndex={-1}
+                className="focus-visible:outline-none"
+              >
                 <h2 className="text-overline text-text-muted flex items-center gap-2 px-3 pt-1 pb-2">
-                  <span>{section.toUpperCase()}</span>
+                  <ShellIcon name="task" className="size-3.5" />
+                  MY WORK
                   <span className="bg-border-subtle h-px flex-1" aria-hidden="true" />
                 </h2>
-              ) : null}
-              <div className="space-y-1">
-                {primaryDestinations.map((item) => (
-                  <NavigationLink
-                    key={item.path}
-                    destination={item}
-                    activePath={activePath}
-                    collapsed={collapsed}
-                    onNavigate={() => activateDestination(item)}
-                    pinned={preferences.pinnedPaths.includes(item.path)}
-                    onTogglePin={togglePin}
-                  />
-                ))}
-                {groups.map((group) => {
-                  const entries = sectionDestinations.filter(
-                    (item) => item.group === group && item.path !== '/dashboard',
-                  )
-                  const expanded =
-                    preferences.expandedGroups.includes(group) ||
-                    (currentDestination?.group === group &&
-                      currentDestination.path !== '/dashboard' &&
-                      !preferences.collapsedGroups.includes(group)) ||
-                    (Boolean(onCloseDrawer) &&
-                      currentDestination?.group === group &&
-                      currentDestination.path !== '/dashboard')
-                  const groupLabel = navigationGroupLabel(group)
-                  const groupIcon =
-                    group === 'Dashboard'
-                      ? 'task'
-                      : group === 'Company'
-                        ? 'building'
-                        : group === 'Operations'
-                          ? 'briefcase'
-                          : group === 'Marketing & Sales'
-                            ? 'broadcast'
-                            : 'people'
-                  const activeGroup =
-                    activeDestination?.group === group && activeDestination.path !== '/dashboard'
-                  const categories = NAVIGATION_CATEGORIES[group]
-                    .map((category) => ({
-                      ...category,
-                      entries: entries.filter((item) => item.navigationCategory === category.id),
-                    }))
-                    .filter((category) => category.entries.length > 0)
-                  const directEntries = entries.filter((item) => !item.navigationCategory)
-                  return (
-                    <div key={group}>
-                      <button
-                        type="button"
-                        className={`nav-group-trigger focus-visible:shadow-focus-ring rounded-control text-label flex min-h-11 w-full items-center gap-3 border px-3 text-left font-semibold transition-colors focus-visible:outline-none ${activeGroup ? 'border-primary/15 bg-primary-subtle/70 text-primary' : 'text-text-secondary hover:border-border-subtle hover:bg-surface-muted hover:text-text-primary border-transparent'} ${collapsed ? 'justify-center px-0' : ''}`}
-                        aria-label={`${groupLabel} navigation group`}
-                        aria-expanded={!collapsed && expanded}
-                        title={collapsed ? groupLabel : undefined}
-                        onClick={() => toggleGroup(group)}
-                      >
-                        <ShellIcon name={groupIcon} className="size-[19px] shrink-0" />
-                        {!collapsed ? (
-                          <>
-                            <span className="min-w-0 flex-1 truncate">{groupLabel}</span>
-                            <ShellIcon
-                              name={expanded ? 'chevron-down' : 'chevron'}
-                              className="size-4 transition-transform"
-                            />
-                          </>
-                        ) : null}
-                      </button>
-                      {expanded && !collapsed ? (
-                        <div className="border-border-subtle mt-1 ml-5 space-y-1 border-l pl-2">
-                          {directEntries.map((item) => (
-                            <div key={item.path} className="relative">
-                              <span
-                                className="bg-border-subtle absolute top-1/2 -left-2 h-px w-[18px]"
-                                aria-hidden="true"
-                              />
-                              <NavigationLink
-                                destination={item}
-                                activePath={activePath}
-                                collapsed={false}
-                                onNavigate={() => activateDestination(item)}
-                                pinned={preferences.pinnedPaths.includes(item.path)}
-                                onTogglePin={togglePin}
-                              />
-                            </div>
-                          ))}
-                          {categories.map((category) => {
-                            const categoryCurrent =
-                              currentDestination?.navigationCategory === category.id
-                            const categoryActive =
-                              activeDestination?.navigationCategory === category.id
-                            const firstCategoryDefaultsOpen =
-                              category.id === categories[0]?.id &&
-                              preferences.expandedCategories.length === 0 &&
-                              !preferences.collapsedCategories.includes(category.id)
-                            const categoryExpanded =
-                              preferences.expandedCategories.includes(category.id) ||
-                              firstCategoryDefaultsOpen ||
-                              (Boolean(onCloseDrawer) && categoryCurrent) ||
-                              (categoryCurrent &&
-                                !preferences.collapsedCategories.includes(category.id))
-                            return (
-                              <div key={category.id} className="relative">
+                <div className="border-primary-soft/80 relative ml-2 space-y-1 border-l pl-2">
+                  {NAVIGATION_CATEGORIES.Dashboard.map((category) => {
+                    const entries = myWorkDestinations.filter(
+                      (item) => item.navigationCategory === category.id,
+                    )
+                    if (entries.length === 0) return null
+                    const categoryCurrent = currentDestination?.navigationCategory === category.id
+                    const categoryExpanded =
+                      preferences.expandedCategories.includes(category.id) ||
+                      (preferences.expandedCategories.length === 0 &&
+                        category.id === defaultMyWorkCategory?.id &&
+                        !preferences.collapsedCategories.includes(category.id)) ||
+                      (categoryCurrent && !preferences.collapsedCategories.includes(category.id))
+                    return (
+                      <div key={category.id}>
+                        <button
+                          type="button"
+                          className={`nav-category-trigger focus-visible:shadow-focus-ring rounded-control text-caption flex min-h-9 w-full items-center gap-2 px-2.5 text-left font-semibold transition-colors focus-visible:outline-none ${categoryCurrent ? 'text-primary' : 'text-text-muted hover:bg-surface-muted hover:text-text-primary'}`}
+                          aria-label={`${category.label} navigation subgroup`}
+                          aria-expanded={categoryExpanded}
+                          onClick={() => toggleCategory(category.id)}
+                        >
+                          <span className="min-w-0 flex-1 leading-snug whitespace-normal">
+                            {category.label}
+                          </span>
+                          <ShellIcon
+                            name={categoryExpanded ? 'chevron-down' : 'chevron'}
+                            className="size-3.5 shrink-0 transition-transform"
+                          />
+                        </button>
+                        {categoryExpanded ? (
+                          <div className="border-primary-soft/80 mt-0.5 ml-2 space-y-1 border-l pl-2">
+                            {entries.map((item) => (
+                              <div key={item.path} className="relative">
                                 <span
-                                  className="bg-border-subtle absolute top-[22px] -left-2 h-px w-[18px]"
+                                  className="bg-primary/40 absolute top-1/2 -left-2 h-px w-[18px]"
                                   aria-hidden="true"
                                 />
-                                <Tooltip
-                                  content={category.label}
-                                  placement="top"
-                                  showDelayMs={1000}
-                                  className="min-w-0 flex-1"
-                                >
-                                  <button
-                                    type="button"
-                                    className={`nav-category-trigger focus-visible:shadow-focus-ring rounded-control text-caption flex min-h-9 w-full items-center gap-2 px-2.5 text-left font-semibold transition-colors focus-visible:outline-none ${categoryActive ? 'text-primary' : 'text-text-muted hover:bg-surface-muted hover:text-text-primary'}`}
-                                    aria-label={`${category.label} navigation subgroup`}
-                                    aria-expanded={categoryExpanded}
-                                    onClick={() => toggleCategory(category.id)}
-                                  >
-                                    <span className="min-w-0 flex-1 leading-snug whitespace-normal">
-                                      {category.label}
-                                    </span>
-                                    <ShellIcon
-                                      name={categoryExpanded ? 'chevron-down' : 'chevron'}
-                                      className="size-3.5 shrink-0 transition-transform"
-                                    />
-                                  </button>
-                                </Tooltip>
-                                {categoryExpanded ? (
-                                  <div className="border-border-subtle/80 mt-0.5 ml-2 space-y-1 border-l pl-2">
-                                    {category.entries.map((item) => (
-                                      <div key={item.path} className="relative">
-                                        <span
-                                          className="bg-border-subtle absolute top-1/2 -left-2 h-px w-[18px]"
-                                          aria-hidden="true"
-                                        />
-                                        <NavigationLink
-                                          destination={item}
-                                          activePath={activePath}
-                                          collapsed={false}
-                                          onNavigate={() => activateDestination(item)}
-                                          pinned={preferences.pinnedPaths.includes(item.path)}
-                                          onTogglePin={togglePin}
-                                        />
-                                      </div>
-                                    ))}
-                                  </div>
-                                ) : null}
+                                <NavigationLink
+                                  destination={item}
+                                  activePath={activePath}
+                                  collapsed={false}
+                                  onNavigate={() => activateDestination(item)}
+                                  pinned={preferences.pinnedPaths.includes(item.path)}
+                                  onTogglePin={togglePin}
+                                />
                               </div>
-                            )
-                          })}
-                        </div>
-                      ) : null}
-                    </div>
-                  )
-                })}
-              </div>
-            </section>
-          )
-        })}
+                            ))}
+                          </div>
+                        ) : null}
+                      </div>
+                    )
+                  })}
+                </div>
+              </section>
+            ) : null}
 
-        {collapsed ? (
-          <div className="border-border-subtle mt-3 space-y-1 border-t pt-3">
-            {pinned.map((item) => (
-              <NavigationLink
-                key={`pinned-collapsed-${item.path}`}
-                destination={item}
-                activePath={activePath}
-                collapsed
-                onNavigate={() => activateDestination(item)}
-                pinned
-                onTogglePin={togglePin}
-              />
-            ))}
+            {selectedModule === null ? (
+              <section
+                aria-label="Business modules"
+                data-sidebar-focus="areas"
+                tabIndex={-1}
+                className="focus-visible:outline-none"
+              >
+                <h2 className="text-overline text-text-muted px-3 pt-2 pb-2">MODULES</h2>
+                <div className="space-y-1">
+                  {areaEntries.map((entry) => {
+                    const tone = entry.disabled ? null : moduleTone[entry.id]
+                    const active = !entry.disabled && selectedModule === entry.id
+                    return (
+                      <button
+                        key={entry.id}
+                        type="button"
+                        disabled={entry.disabled}
+                        className={`rounded-control text-label flex min-h-11 w-full items-center gap-3 px-3 text-left font-semibold transition-colors ${entry.disabled ? 'text-text-muted cursor-not-allowed opacity-60' : `${tone?.text} hover:bg-surface-muted`}`}
+                        aria-label={
+                          entry.disabled ? `${entry.label}, coming soon` : `${entry.label} module`
+                        }
+                        aria-pressed={entry.disabled ? undefined : active}
+                        onClick={entry.disabled ? undefined : () => selectModule(entry.id)}
+                      >
+                        <ShellIcon name={entry.icon} className="size-[18px] shrink-0" />
+                        <span className="min-w-0 flex-1 truncate">{entry.label}</span>
+                        {entry.disabled ? (
+                          <span className="bg-surface-muted text-caption text-text-muted rounded-pill shrink-0 px-2 py-1 font-medium">
+                            Coming soon
+                          </span>
+                        ) : (
+                          <ShellIcon name="chevron" className="size-4 shrink-0" />
+                        )}
+                      </button>
+                    )
+                  })}
+                </div>
+              </section>
+            ) : (
+              <section
+                aria-label={`${selectedModule} navigation`}
+                data-sidebar-focus={`module-${selectedModule}`}
+                tabIndex={-1}
+                className="focus-visible:outline-none"
+              >
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  className="text-text-secondary mb-2 min-h-9 justify-start gap-2 px-2"
+                  aria-label="Back to all modules"
+                  onClick={() => selectModule(null)}
+                  leadingIcon={<ShellIcon name="chevron" className="size-4 rotate-180" />}
+                >
+                  All modules
+                </Button>
+                <h2
+                  className={`text-overline flex items-center gap-2 px-3 pt-1 pb-2 ${selectedTone?.text}`}
+                >
+                  <span
+                    className={`size-1.5 shrink-0 rounded-full ${selectedTone?.dot}`}
+                    aria-hidden="true"
+                  />
+                  <span>{selectedModule.toUpperCase()}</span>
+                  <span className="bg-border-subtle h-px flex-1" aria-hidden="true" />
+                </h2>
+              </section>
+            )}
           </div>
-        ) : null}
+        )}
+
+        {!collapsed && selectedModule !== null && selectedDefinition
+          ? [selectedDefinition].map(({ group }) => {
+              const tone = selectedTone ?? sectionTone.Workspace
+              const sectionDestinations = destinations.filter((item) => item.group === group)
+              const primaryDestinations = sectionDestinations.filter(
+                (item) => item.path === '/dashboard',
+              )
+              const groups = sectionDestinations.some((item) => item.path !== '/dashboard')
+                ? [group]
+                : []
+              if (groups.length === 0 && primaryDestinations.length === 0) return null
+              return (
+                <section
+                  key={selectedModule}
+                  aria-label={`${selectedModule} pages`}
+                  className="mb-4"
+                >
+                  <div
+                    className={`relative space-y-1 ${collapsed ? '' : `ml-2 border-l ${tone.guide} pl-2`}`}
+                  >
+                    {primaryDestinations.map((item) => (
+                      <div key={item.path} className="relative">
+                        {!collapsed ? (
+                          <span
+                            className={`absolute top-1/2 -left-2 h-px w-[18px] ${tone.branch}`}
+                            aria-hidden="true"
+                          />
+                        ) : null}
+                        <NavigationLink
+                          destination={item}
+                          activePath={activePath}
+                          collapsed={collapsed}
+                          onNavigate={() => activateDestination(item)}
+                          pinned={preferences.pinnedPaths.includes(item.path)}
+                          onTogglePin={togglePin}
+                        />
+                      </div>
+                    ))}
+                    {groups.map((group) => {
+                      const entries = sectionDestinations.filter(
+                        (item) => item.group === group && item.path !== '/dashboard',
+                      )
+                      const moduleGroupView = true
+                      const groupTone = selectedTone ?? tone
+                      const expanded =
+                        moduleGroupView ||
+                        preferences.expandedGroups.includes(group) ||
+                        (currentDestination?.group === group &&
+                          currentDestination.path !== '/dashboard' &&
+                          !preferences.collapsedGroups.includes(group)) ||
+                        (Boolean(onCloseDrawer) &&
+                          currentDestination?.group === group &&
+                          currentDestination.path !== '/dashboard')
+                      const groupLabel =
+                        group === 'Marketing & Sales' ? 'Marketing' : navigationGroupLabel(group)
+                      const groupIcon =
+                        group === 'Dashboard'
+                          ? 'task'
+                          : group === 'Company'
+                            ? 'building'
+                            : group === 'Operations'
+                              ? 'briefcase'
+                              : group === 'Marketing & Sales'
+                                ? 'broadcast'
+                                : 'people'
+                      const activeGroup =
+                        (activeDestination?.group === group &&
+                          activeDestination.path !== '/dashboard') ||
+                        focusedGroup === group
+                      const categories = NAVIGATION_CATEGORIES[group]
+                        .map((category) => ({
+                          ...category,
+                          entries: entries.filter(
+                            (item) => item.navigationCategory === category.id,
+                          ),
+                        }))
+                        .filter((category) => category.entries.length > 0)
+                      const directEntries = entries.filter((item) => !item.navigationCategory)
+                      return (
+                        <div key={group} className="relative">
+                          {!collapsed && !moduleGroupView ? (
+                            <span
+                              className={`absolute top-[22px] -left-2 h-px w-[18px] ${groupTone.branch}`}
+                              aria-hidden="true"
+                            />
+                          ) : null}
+                          {!moduleGroupView ? (
+                            <button
+                              type="button"
+                              className={`nav-group-trigger focus-visible:shadow-focus-ring rounded-control text-label flex min-h-11 w-full items-center gap-3 border px-3 text-left font-semibold transition-colors focus-visible:outline-none ${activeGroup ? `${groupTone.border} ${groupTone.active} ${groupTone.text}` : 'text-text-secondary hover:border-border-subtle hover:bg-surface-muted hover:text-text-primary border-transparent'} ${collapsed ? 'justify-center px-0' : ''}`}
+                              aria-label={`${groupLabel} navigation group`}
+                              aria-expanded={!collapsed && expanded}
+                              title={collapsed ? groupLabel : undefined}
+                              onClick={() => toggleGroup(group)}
+                            >
+                              <ShellIcon
+                                name={groupIcon}
+                                className={`size-[19px] shrink-0 ${groupTone.text}`}
+                              />
+                              {!collapsed ? (
+                                <>
+                                  <span className="min-w-0 flex-1 truncate">{groupLabel}</span>
+                                  <ShellIcon
+                                    name={expanded ? 'chevron-down' : 'chevron'}
+                                    className="size-4 transition-transform"
+                                  />
+                                </>
+                              ) : null}
+                            </button>
+                          ) : null}
+                          {expanded && !collapsed ? (
+                            <div className={`mt-1 ml-5 space-y-1 border-l pl-2 ${groupTone.guide}`}>
+                              {directEntries.map((item) => (
+                                <div key={item.path} className="relative">
+                                  <span
+                                    className={`absolute top-1/2 -left-2 h-px w-[18px] ${groupTone.branch}`}
+                                    aria-hidden="true"
+                                  />
+                                  <NavigationLink
+                                    destination={item}
+                                    activePath={activePath}
+                                    collapsed={false}
+                                    onNavigate={() => activateDestination(item)}
+                                    pinned={preferences.pinnedPaths.includes(item.path)}
+                                    onTogglePin={togglePin}
+                                  />
+                                </div>
+                              ))}
+                              {categories.map((category) => {
+                                const categoryCurrent =
+                                  currentDestination?.navigationCategory === category.id
+                                const categoryActive =
+                                  activeDestination?.navigationCategory === category.id
+                                const firstCategoryDefaultsOpen =
+                                  category.id === categories[0]?.id &&
+                                  preferences.expandedCategories.length === 0 &&
+                                  !preferences.collapsedCategories.includes(category.id)
+                                const categoryExpanded =
+                                  preferences.expandedCategories.includes(category.id) ||
+                                  firstCategoryDefaultsOpen ||
+                                  (Boolean(onCloseDrawer) && categoryCurrent) ||
+                                  (categoryCurrent &&
+                                    !preferences.collapsedCategories.includes(category.id))
+                                return (
+                                  <div key={category.id} className="relative">
+                                    <span
+                                      className={`absolute top-[22px] -left-2 h-px w-[18px] ${groupTone.branch}`}
+                                      aria-hidden="true"
+                                    />
+                                    <Tooltip
+                                      content={category.label}
+                                      placement="top"
+                                      showDelayMs={1000}
+                                      className="min-w-0 flex-1"
+                                    >
+                                      <button
+                                        type="button"
+                                        className={`nav-category-trigger focus-visible:shadow-focus-ring rounded-control text-caption flex min-h-9 w-full items-center gap-2 px-2.5 text-left font-semibold transition-colors focus-visible:outline-none ${categoryActive ? groupTone.text : 'text-text-muted hover:bg-surface-muted hover:text-text-primary'}`}
+                                        aria-label={`${category.label} navigation subgroup`}
+                                        aria-expanded={categoryExpanded}
+                                        onClick={() => toggleCategory(category.id)}
+                                      >
+                                        <span className="min-w-0 flex-1 leading-snug whitespace-normal">
+                                          {category.label}
+                                        </span>
+                                        <ShellIcon
+                                          name={categoryExpanded ? 'chevron-down' : 'chevron'}
+                                          className="size-3.5 shrink-0 transition-transform"
+                                        />
+                                      </button>
+                                    </Tooltip>
+                                    {categoryExpanded ? (
+                                      <div
+                                        className={`mt-0.5 ml-2 space-y-1 border-l pl-2 ${groupTone.guide}`}
+                                      >
+                                        {category.entries.map((item) => (
+                                          <div key={item.path} className="relative">
+                                            <span
+                                              className={`absolute top-1/2 -left-2 h-px w-[18px] ${tone.branch}`}
+                                              aria-hidden="true"
+                                            />
+                                            <NavigationLink
+                                              destination={item}
+                                              activePath={activePath}
+                                              collapsed={false}
+                                              onNavigate={() => activateDestination(item)}
+                                              pinned={preferences.pinnedPaths.includes(item.path)}
+                                              onTogglePin={togglePin}
+                                            />
+                                          </div>
+                                        ))}
+                                      </div>
+                                    ) : null}
+                                  </div>
+                                )
+                              })}
+                            </div>
+                          ) : null}
+                        </div>
+                      )
+                    })}
+                  </div>
+                </section>
+              )
+            })
+          : null}
       </nav>
+      {onToggleCollapse ? (
+        <div className="border-border-subtle shrink-0 border-t p-2">
+          <Tooltip
+            content={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
+            placement={collapsed ? 'right' : 'top'}
+            showDelayMs={1000}
+          >
+            <Button
+              variant="ghost"
+              size={collapsed ? 'icon' : 'sm'}
+              className={collapsed ? 'mx-auto' : 'w-full justify-start px-3'}
+              aria-label={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
+              aria-expanded={!collapsed}
+              aria-controls="desktop-navigation"
+              onClick={onToggleCollapse}
+              leadingIcon={
+                <ShellIcon
+                  name={collapsed ? 'expand' : 'collapse'}
+                  className="size-[18px] shrink-0"
+                />
+              }
+            >
+              {collapsed ? null : 'Collapse sidebar'}
+            </Button>
+          </Tooltip>
+        </div>
+      ) : null}
     </div>
   )
 }
@@ -409,6 +812,7 @@ function NavigationLink({
   onNavigate,
   pinned,
   onTogglePin,
+  suppressCurrent = false,
 }: {
   destination: ProtectedDestination
   activePath: string
@@ -416,6 +820,7 @@ function NavigationLink({
   onNavigate: () => void
   pinned: boolean
   onTogglePin: (path: string) => void
+  suppressCurrent?: boolean
 }) {
   const active =
     activePath === destination.path ||
@@ -429,6 +834,8 @@ function NavigationLink({
         ))
   const [touchMenuOpen, setTouchMenuOpen] = useState(false)
   const touchMenuId = useId()
+  const tone =
+    destination.group === 'Marketing & Sales' ? marketingTone : sectionTone[destination.section]
   const navRowRef = useRef<HTMLDivElement>(null)
   const touchMenuTriggerRef = useRef<HTMLButtonElement>(null)
   const label = navigationTitle(destination)
@@ -456,11 +863,11 @@ function NavigationLink({
   return (
     <div
       ref={navRowRef}
-      className={`nav-row rounded-control group relative flex min-w-0 items-center transition-colors ${active ? 'bg-primary-subtle/75 text-primary' : 'text-text-secondary hover:bg-surface-muted hover:text-text-primary'}`}
+      className={`nav-row rounded-control group relative flex min-w-0 items-center transition-colors ${active ? `${tone.active} ${tone.text}` : 'text-text-secondary hover:bg-surface-muted hover:text-text-primary'}`}
     >
       {active ? (
         <span
-          className="bg-primary absolute top-2 bottom-2 left-0 w-[3px] rounded-r-full"
+          className={`absolute top-2 bottom-2 left-0 w-[3px] rounded-r-full ${tone.dot}`}
           aria-hidden="true"
         />
       ) : null}
@@ -472,11 +879,11 @@ function NavigationLink({
       >
         <Link
           to={destination.path as never}
-          aria-current={active ? 'page' : undefined}
+          aria-current={active && !suppressCurrent ? 'page' : undefined}
           onClick={onNavigate}
           className={`focus-visible:shadow-focus-ring rounded-control text-label flex min-h-10 w-full min-w-0 flex-1 items-center gap-3 px-3 focus-visible:outline-none ${collapsed ? 'justify-center px-0' : ''}`}
         >
-          <ShellIcon name={destination.icon} className="size-[17px] shrink-0" />
+          <ShellIcon name={destination.icon} className={`size-[17px] shrink-0 ${tone.text}`} />
           {!collapsed ? <span className="min-w-0 flex-1 truncate">{label}</span> : null}
         </Link>
       </Tooltip>
@@ -548,172 +955,6 @@ function NavigationLink({
             </>
           )}
         </>
-      ) : null}
-    </div>
-  )
-}
-
-function SidebarSearch({
-  query,
-  onQueryChange,
-  inputRef,
-  destinations,
-  onSelect,
-}: {
-  query: string
-  onQueryChange: (query: string) => void
-  inputRef: RefObject<HTMLInputElement | null>
-  destinations: ProtectedDestination[]
-  onSelect: (destination: ProtectedDestination) => void
-}) {
-  const navigate = useNavigate()
-  const searchId = useId()
-  const rootRef = useRef<HTMLDivElement>(null)
-  const [focused, setFocused] = useState(false)
-  const [activeIndex, setActiveIndex] = useState(0)
-  const normalizedQuery = query.trim().toLowerCase()
-  const results = useMemo(() => {
-    if (!normalizedQuery) return []
-    return destinations
-      .filter((item) =>
-        `${navigationTitle(item)} ${item.title} ${navigationGroupLabel(item.group)} ${navigationCategoryLabel(item) ?? ''} ${item.section} ${item.path}`
-          .toLowerCase()
-          .includes(normalizedQuery),
-      )
-      .slice(0, 8)
-  }, [destinations, normalizedQuery])
-  const listboxId = `${searchId}-results`
-  const activeOptionId = results.length ? `${listboxId}-${activeIndex}` : undefined
-  const showResults = focused && normalizedQuery.length > 0
-
-  useEffect(() => {
-    if (!showResults) return
-    const onPointerDown = (event: PointerEvent) => {
-      if (!rootRef.current?.contains(event.target as Node)) setFocused(false)
-    }
-    document.addEventListener('pointerdown', onPointerDown)
-    return () => document.removeEventListener('pointerdown', onPointerDown)
-  }, [showResults])
-
-  function selectResult(item: ProtectedDestination) {
-    onSelect(item)
-    onQueryChange('')
-    setFocused(false)
-    void navigate({ to: item.path as never })
-  }
-
-  function handleKeyDown(event: ReactKeyboardEvent<HTMLInputElement>) {
-    if (event.key === 'ArrowDown' && results.length > 0) {
-      event.preventDefault()
-      setActiveIndex((index) => (index + 1) % results.length)
-    } else if (event.key === 'ArrowUp' && results.length > 0) {
-      event.preventDefault()
-      setActiveIndex((index) => (index - 1 + results.length) % results.length)
-    } else if (event.key === 'Enter' && results.length > 0) {
-      event.preventDefault()
-      selectResult(results[activeIndex] ?? results[0]!)
-    } else if (event.key === 'Escape') {
-      if (showResults) {
-        event.stopPropagation()
-        setFocused(false)
-      }
-    }
-  }
-
-  return (
-    <div ref={rootRef} className="relative">
-      <label htmlFor={searchId} className="sr-only">
-        Search workspace pages
-      </label>
-      <div className="border-border-strong bg-surface focus-within:shadow-focus-ring rounded-control flex min-h-10 items-center gap-2 border px-3">
-        <ShellIcon name="search" className="text-text-muted size-[18px] shrink-0" />
-        <input
-          ref={inputRef}
-          id={searchId}
-          role="combobox"
-          aria-label="Search pages"
-          aria-autocomplete="list"
-          aria-expanded={showResults}
-          aria-controls={showResults ? listboxId : undefined}
-          aria-activedescendant={showResults ? activeOptionId : undefined}
-          className="text-body-sm text-text-primary placeholder:text-text-muted min-w-0 flex-1 bg-transparent py-2 outline-none"
-          type="text"
-          value={query}
-          onChange={(event) => {
-            setActiveIndex(0)
-            onQueryChange(event.target.value)
-          }}
-          onFocus={() => setFocused(true)}
-          onBlur={(event) => {
-            if (!rootRef.current?.contains(event.relatedTarget as Node)) setFocused(false)
-          }}
-          onKeyDown={handleKeyDown}
-          placeholder="Search pages"
-          autoComplete="off"
-          aria-describedby={query ? undefined : `${searchId}-hint`}
-        />
-        {query ? (
-          <button
-            type="button"
-            aria-label="Clear search"
-            className="focus-visible:shadow-focus-ring text-text-muted hover:text-text-primary flex size-7 shrink-0 items-center justify-center rounded-xs focus-visible:outline-none"
-            onClick={() => {
-              onQueryChange('')
-              inputRef.current?.focus()
-            }}
-          >
-            <ShellIcon name="close" className="size-4" />
-          </button>
-        ) : (
-          <kbd
-            id={`${searchId}-hint`}
-            className="bg-surface-muted text-text-muted shrink-0 rounded-xs px-1.5 py-0.5 text-[10px]"
-          >
-            Ctrl/⌘ K
-          </kbd>
-        )}
-      </div>
-      {showResults ? (
-        <div
-          id={listboxId}
-          role="listbox"
-          aria-label="Matching workspace pages"
-          className="bg-surface border-border-subtle shadow-elevation-md rounded-surface absolute top-[calc(100%+0.5rem)] right-0 left-0 z-50 max-h-[min(55dvh,24rem)] overflow-y-auto border p-1"
-        >
-          {results.length > 0 ? (
-            results.map((item, index) => (
-              <button
-                type="button"
-                role="option"
-                tabIndex={-1}
-                id={`${listboxId}-${index}`}
-                aria-selected={index === activeIndex}
-                key={item.path}
-                className={`focus-visible:shadow-focus-ring rounded-control flex min-h-12 w-full items-center gap-3 px-3 text-left focus-visible:outline-none ${index === activeIndex ? 'bg-primary-subtle text-primary' : 'hover:bg-surface-muted'}`}
-                onMouseDown={(event) => event.preventDefault()}
-                onMouseEnter={() => setActiveIndex(index)}
-                onClick={() => selectResult(item)}
-              >
-                <ShellIcon name={item.icon} className="size-[18px] shrink-0" />
-                <span className="min-w-0 flex-1">
-                  <span className="text-label block truncate font-medium">
-                    {navigationTitle(item)}
-                  </span>
-                  <span className="text-caption text-text-muted block truncate">
-                    {[navigationGroupLabel(item.group), navigationCategoryLabel(item)]
-                      .filter(Boolean)
-                      .join(' · ')}
-                  </span>
-                </span>
-                <ShellIcon name="chevron" className="text-text-muted size-4 shrink-0" />
-              </button>
-            ))
-          ) : (
-            <p className="text-body-sm text-text-secondary px-3 py-5 text-center" role="status">
-              No available pages match “{query}”.
-            </p>
-          )}
-        </div>
       ) : null}
     </div>
   )

@@ -173,9 +173,8 @@ describe('authenticated app shell', () => {
   it('filters sidebar destinations by both menu visibility and route permission', () => {
     renderShell({ employees: ['list'] })
 
-    fireEvent.click(screen.getByRole('button', { name: 'HR/Admin navigation group' }))
+    fireEvent.click(screen.getByRole('button', { name: 'HR module' }))
 
-    expect(screen.getByRole('link', { name: /Overview/ })).toHaveAttribute('href', '/dashboard')
     expect(screen.getByRole('link', { name: /Employees/ })).toHaveAttribute('href', '/hr/employees')
     expect(screen.queryByRole('link', { name: /Roles & Permissions/ })).not.toBeInTheDocument()
     expect(screen.queryByRole('link', { name: /Recruitment/ })).not.toBeInTheDocument()
@@ -186,14 +185,18 @@ describe('authenticated app shell', () => {
     renderShell({ marketing_campaigns: ['list'], leads: ['list'], stats: ['view'] })
 
     expect(screen.queryByRole('button', { name: /Switch workspace/ })).not.toBeInTheDocument()
-    await user.click(screen.getByRole('button', { name: 'Marketing & Sales navigation group' }))
-    await user.click(screen.getByRole('button', { name: 'Marketing navigation subgroup' }))
+    await user.click(screen.getByRole('button', { name: 'Marketing module' }))
+    expect(routerMocks.navigate).not.toHaveBeenCalled()
+    await user.click(
+      screen.getByRole('button', { name: 'Campaigns & content navigation subgroup' }),
+    )
 
     expect(screen.getByRole('link', { name: 'Campaigns' })).toHaveAttribute(
       'href',
       '/marketing/campaigns',
     )
-    expect(screen.getByRole('link', { name: 'CRM Pipeline' })).toHaveAttribute(
+    await user.click(screen.getByRole('button', { name: 'Leads & pipeline navigation subgroup' }))
+    expect(screen.getByRole('link', { name: 'CRM pipeline' })).toHaveAttribute(
       'href',
       '/marketing/pipeline',
     )
@@ -201,18 +204,57 @@ describe('authenticated app shell', () => {
     expect(screen.queryByRole('link', { name: 'Funnel audit' })).not.toBeInTheDocument()
   })
 
+  it('opens the Marketing view for a deep link and returns to modules without navigating', async () => {
+    routerMocks.pathname = '/marketing/campaigns'
+    const user = userEvent.setup()
+    renderShell({ marketing_campaigns: ['list'] })
+
+    expect(screen.getByRole('region', { name: 'Marketing navigation' })).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'Campaigns' })).toHaveAttribute('aria-current', 'page')
+
+    await user.click(screen.getByRole('button', { name: 'Back to all modules' }))
+    expect(screen.getByRole('button', { name: 'Marketing module' })).toBeInTheDocument()
+    expect(routerMocks.navigate).not.toHaveBeenCalled()
+    expect(screen.queryByRole('region', { name: 'My Work' })).not.toBeInTheDocument()
+  })
+
   it('keeps the selected navigation link in sync with router location changes', () => {
     const { queryClient, rerender } = renderShell({ employees: ['list'] })
     const renderApp = () =>
       rerender(createElement(QueryClientProvider, { client: queryClient }, createElement(AppShell)))
 
-    expect(screen.getByRole('link', { name: 'Overview' })).toHaveAttribute('aria-current', 'page')
+    expect(screen.getByRole('region', { name: 'Business modules' })).toBeInTheDocument()
     routerMocks.pathname = '/hr/employees'
     renderApp()
     expect(screen.getByRole('link', { name: 'Employees' })).toHaveAttribute('aria-current', 'page')
     routerMocks.pathname = '/dashboard'
     renderApp()
-    expect(screen.getByRole('link', { name: 'Overview' })).toHaveAttribute('aria-current', 'page')
+    expect(screen.getByRole('region', { name: 'Business modules' })).toBeInTheDocument()
+  })
+
+  it('follows route changes after an area was selected locally', async () => {
+    const user = userEvent.setup()
+    const { queryClient, rerender } = renderShell({
+      employees: ['list'],
+      marketing_campaigns: ['list'],
+    })
+    const renderApp = () =>
+      rerender(createElement(QueryClientProvider, { client: queryClient }, createElement(AppShell)))
+
+    expect(screen.getByRole('region', { name: 'My Work' })).toBeInTheDocument()
+    expect(screen.queryByRole('region', { name: 'Favorites' })).not.toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Marketing module' }))
+    expect(screen.getByRole('region', { name: 'Marketing navigation' })).toBeInTheDocument()
+    expect(screen.queryByRole('region', { name: 'My Work' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('region', { name: 'Favorites' })).not.toBeInTheDocument()
+
+    routerMocks.pathname = '/hr/employees'
+    renderApp()
+
+    await waitFor(() =>
+      expect(screen.getByRole('region', { name: 'HR navigation' })).toBeInTheDocument(),
+    )
+    expect(screen.queryByRole('region', { name: 'Marketing navigation' })).not.toBeInTheDocument()
   })
 
   it('shows the employee-owned scorecard under My Work', async () => {
@@ -238,9 +280,7 @@ describe('authenticated app shell', () => {
     })
 
     const navigation = screen.getByRole('navigation', { name: 'Main navigation' })
-    await user.click(
-      within(navigation).getByRole('button', { name: 'Operations navigation group' }),
-    )
+    await user.click(within(navigation).getByRole('button', { name: 'Operations module' }))
 
     const links = within(navigation).getAllByRole('link')
     const operationsPaths = links
@@ -269,34 +309,32 @@ describe('authenticated app shell', () => {
     ])
 
     await user.keyboard('{Control>}k{/Control}')
-    const search = within(screen.getByRole('dialog', { name: 'Workspace navigation' })).getByRole(
+    const search = within(screen.getByRole('dialog', { name: 'Search pages' })).getByRole(
       'combobox',
       { name: 'Search pages' },
     )
     await user.type(search, 'Engineering Site Reports')
-    expect(screen.getByRole('listbox', { name: 'Matching workspace pages' })).toBeInTheDocument()
+    expect(screen.getByRole('listbox', { name: 'Matching destinations' })).toBeInTheDocument()
     await user.keyboard('{Enter}')
     expect(routerMocks.navigate).toHaveBeenCalledWith({ to: '/works/engineering-site-reports' })
   })
 
-  it('opens inline page search from Ctrl/Cmd+K and navigates to a permitted result', async () => {
+  it('opens the command palette from Ctrl/Cmd+K and navigates to a permitted result', async () => {
     const user = userEvent.setup()
     renderShell({ employees: ['list'] })
 
     await user.keyboard('{Control>}k{/Control}')
-    const search = within(screen.getByRole('dialog', { name: 'Workspace navigation' })).getByRole(
+    const search = within(screen.getByRole('dialog', { name: 'Search pages' })).getByRole(
       'combobox',
       { name: 'Search pages' },
     )
     expect(search).toHaveFocus()
     await user.type(search, 'Employees')
-    expect(screen.getByRole('listbox', { name: 'Matching workspace pages' })).toBeInTheDocument()
+    expect(screen.getByRole('listbox', { name: 'Matching destinations' })).toBeInTheDocument()
     await user.keyboard('{Enter}')
 
     expect(routerMocks.navigate).toHaveBeenCalledWith({ to: '/hr/employees' })
-    expect(
-      screen.queryByRole('listbox', { name: 'Matching workspace pages' }),
-    ).not.toBeInTheDocument()
+    expect(screen.queryByRole('listbox', { name: 'Matching destinations' })).not.toBeInTheDocument()
   })
 
   it('pins destinations and saves the collapsed sidebar preference', async () => {
@@ -304,39 +342,40 @@ describe('authenticated app shell', () => {
     const user = userEvent.setup()
     renderShell({ employees: ['list'] })
 
-    await user.click(screen.getByRole('button', { name: 'HR/Admin navigation group' }))
+    await user.click(screen.getByRole('button', { name: 'HR module' }))
+    expect(screen.queryByRole('region', { name: 'My Work' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('region', { name: 'Favorites' })).not.toBeInTheDocument()
 
     const employees = screen.getByRole('link', { name: 'Employees' })
     fireEvent.focus(employees)
     await user.click(screen.getByRole('button', { name: 'Pin Employees' }))
-    expect(screen.getAllByRole('button', { name: 'Unpin Employees' })).toHaveLength(2)
-    expect(screen.getAllByRole('button', { name: 'Unpin Employees' })[0]).toHaveClass(
-      'nav-pinned-toggle',
-    )
+    expect(screen.getAllByRole('button', { name: 'Unpin Employees' })).toHaveLength(1)
+    await user.click(screen.getByRole('button', { name: 'Back to all modules' }))
+    expect(screen.getAllByRole('button', { name: 'Unpin Employees' })).toHaveLength(1)
+    expect(screen.getByRole('region', { name: 'Favorites' })).toHaveClass('bg-surface-muted/35')
+    expect(
+      within(screen.getByRole('region', { name: 'Favorites' })).getByRole('link', {
+        name: 'Employees',
+      }),
+    ).toHaveAttribute('href', '/hr/employees')
+    expect(screen.getByRole('button', { name: 'Unpin Employees' })).toHaveClass('nav-pinned-toggle')
     await waitFor(() =>
       expect(
         JSON.parse(localStorage.getItem('bomach.sidebar.preferences.v2') ?? '{}').pinnedPaths,
       ).toContain('/hr/employees'),
     )
 
-    await user.click(
-      within(screen.getByRole('banner', { name: 'Workspace header' })).getByRole('button', {
-        name: 'Collapse sidebar',
-      }),
-    )
+    const sidebar = screen.getByRole('complementary')
+    await user.click(within(sidebar).getByRole('button', { name: 'Collapse sidebar' }))
     await waitFor(() =>
       expect(
         JSON.parse(localStorage.getItem('bomach.sidebar.preferences.v2') ?? '{}').collapsed,
       ).toBe(true),
     )
-    expect(
-      within(screen.getByRole('banner', { name: 'Workspace header' })).getByRole('button', {
-        name: 'Expand sidebar',
-      }),
-    ).toBeInTheDocument()
+    expect(within(sidebar).getByRole('button', { name: 'Expand sidebar' })).toBeInTheDocument()
   })
 
-  it('keeps the desktop sidebar collapsed until its explicit header control is used', async () => {
+  it('keeps the desktop sidebar collapsed until its explicit footer control is used', async () => {
     useDesktopViewport()
     localStorage.setItem(
       'bomach.sidebar.preferences.v2',
@@ -350,37 +389,132 @@ describe('authenticated app shell', () => {
     renderShell({ employees: ['list'] })
 
     const sidebar = screen.getByRole('complementary')
-    const header = within(screen.getByRole('banner', { name: 'Workspace header' }))
-    expect(header.getByRole('button', { name: 'Expand sidebar' })).toBeInTheDocument()
+    expect(within(sidebar).getByRole('button', { name: 'Expand sidebar' })).toBeInTheDocument()
+    expect(within(sidebar).getByRole('button', { name: 'Services, coming soon' })).toBeDisabled()
+    expect(within(sidebar).getByRole('button', { name: 'Finance, coming soon' })).toBeDisabled()
     fireEvent.mouseEnter(sidebar)
-    expect(header.getByRole('button', { name: 'Expand sidebar' })).toBeInTheDocument()
+    expect(within(sidebar).getByRole('button', { name: 'Expand sidebar' })).toBeInTheDocument()
     expect(within(sidebar).getByRole('button', { name: 'Search pages' })).toBeInTheDocument()
 
-    await userEvent.setup().click(header.getByRole('button', { name: 'Expand sidebar' }))
-    expect(header.getByRole('button', { name: 'Collapse sidebar' })).toBeInTheDocument()
-    expect(
-      screen.getByRole('button', { name: 'My account navigation subgroup' }),
-    ).toBeInTheDocument()
+    await userEvent.setup().click(within(sidebar).getByRole('button', { name: 'Expand sidebar' }))
+    expect(within(sidebar).getByRole('button', { name: 'Collapse sidebar' })).toBeInTheDocument()
+    expect(screen.getByRole('region', { name: 'Business modules' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Services, coming soon' })).toBeDisabled()
+    expect(screen.getByRole('button', { name: 'Finance, coming soon' })).toBeDisabled()
   })
 
-  it('lets the active navigation group collapse and remembers the choice', async () => {
+  it('opens and focuses the selected module when its collapsed sidebar icon is clicked', async () => {
+    useDesktopViewport()
+    localStorage.setItem(
+      'bomach.sidebar.preferences.v2',
+      JSON.stringify({
+        collapsed: true,
+        expandedGroups: ['Dashboard'],
+        collapsedGroups: [],
+        expandedCategories: [],
+        collapsedCategories: [],
+      }),
+    )
+    const user = userEvent.setup()
+    renderShell({ marketing_campaigns: ['list'] })
+
+    const sidebar = screen.getByRole('complementary')
+    const navigation = sidebar.querySelector<HTMLElement>('nav[aria-label="Main navigation"]')
+    expect(navigation).not.toBeNull()
+
+    expect(
+      within(sidebar).queryByRole('button', { name: 'Focus Favorites' }),
+    ).not.toBeInTheDocument()
+    expect(within(sidebar).queryByRole('button', { name: 'Focus My Work' })).not.toBeInTheDocument()
+
+    const marketingIcon = within(sidebar).getByRole('button', { name: 'Marketing module' })
+    await user.click(marketingIcon)
+
+    const marketingHeading = sidebar.querySelector<HTMLElement>(
+      '[data-sidebar-focus="module-Marketing"]',
+    )
+    expect(marketingHeading).not.toBeNull()
+    if (!marketingHeading) throw new Error('Expected the Marketing module heading')
+    await waitFor(() => expect(marketingHeading).toHaveFocus())
+    expect(within(sidebar).getByRole('link', { name: 'Command centre' })).toBeInTheDocument()
+    expect(
+      JSON.parse(localStorage.getItem('bomach.sidebar.preferences.v2') ?? '{}').collapsed,
+    ).toBe(false)
+  })
+
+  it('keeps expanded navigation options in view instead of recentering the active route', async () => {
+    routerMocks.pathname = '/hr/monthly-scorecard'
+    localStorage.setItem(
+      'bomach.sidebar.preferences.v2',
+      JSON.stringify({
+        collapsed: false,
+        expandedGroups: ['Dashboard', 'Company'],
+        collapsedGroups: [],
+        expandedCategories: ['my-work-output'],
+        collapsedCategories: ['company-governance'],
+        pinnedPaths: [],
+      }),
+    )
+    const user = userEvent.setup()
+    renderShell({ monthly_scorecards: ['view_own'], audit_logs: ['list'] })
+    await user.click(screen.getByRole('button', { name: 'Open navigation menu' }))
+
+    const drawer = screen.getByRole('dialog', { name: 'Workspace navigation' })
+    const navigation = drawer.querySelector<HTMLElement>('nav[aria-label="Main navigation"]')
+    const activeRow = within(drawer)
+      .getByRole('link', { name: 'My Scorecard' })
+      .closest<HTMLElement>('.nav-row')
+    expect(navigation).not.toBeNull()
+    expect(activeRow).not.toBeNull()
+    if (!navigation || !activeRow) throw new Error('Expected the drawer navigation and active row')
+
+    await user.click(within(drawer).getByRole('button', { name: 'Company module' }))
+
+    Object.defineProperty(navigation, 'clientHeight', { configurable: true, value: 240 })
+    vi.spyOn(navigation, 'getBoundingClientRect').mockReturnValue({
+      top: 100,
+      bottom: 340,
+      height: 240,
+    } as DOMRect)
+    vi.spyOn(activeRow, 'getBoundingClientRect').mockReturnValue({
+      top: 120,
+      bottom: 160,
+      height: 40,
+    } as DOMRect)
+    navigation.scrollTop = 700
+
+    const subgroup = within(drawer).getByRole('button', {
+      name: 'Governance & oversight navigation subgroup',
+    })
+    await user.click(subgroup)
+
+    expect(subgroup).toHaveAttribute('aria-expanded', 'true')
+    expect(within(drawer).getByRole('link', { name: 'Audit Log' })).toBeInTheDocument()
+    expect(navigation.scrollTop).toBe(700)
+  })
+
+  it('lets the My Work category collapse and remembers the choice', async () => {
     const user = userEvent.setup()
     renderShell({ employees: ['list'] })
-    const dashboardGroup = screen.getByRole('button', { name: 'My Work navigation group' })
+    const category = screen.getByRole('button', { name: 'My account navigation subgroup' })
 
-    expect(dashboardGroup).toHaveAttribute('aria-expanded', 'true')
-    await user.click(dashboardGroup)
+    expect(category).toHaveAttribute('aria-expanded', 'true')
+    await user.click(category)
 
-    expect(screen.getByRole('button', { name: 'My Work navigation group' })).toHaveAttribute(
+    expect(screen.getByRole('button', { name: 'My account navigation subgroup' })).toHaveAttribute(
       'aria-expanded',
       'false',
     )
-    expect(screen.getByRole('link', { name: 'Overview' })).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'Bomach OS home' })).toHaveAttribute(
+      'href',
+      '/dashboard',
+    )
     expect(screen.queryByRole('link', { name: 'My profile' })).not.toBeInTheDocument()
     await waitFor(() =>
       expect(
-        JSON.parse(localStorage.getItem('bomach.sidebar.preferences.v2') ?? '{}').collapsedGroups,
-      ).toContain('Dashboard'),
+        JSON.parse(localStorage.getItem('bomach.sidebar.preferences.v2') ?? '{}')
+          .collapsedCategories,
+      ).toContain('my-work-account'),
     )
   })
 
@@ -418,6 +552,20 @@ describe('authenticated app shell', () => {
       ).not.toBeInTheDocument(),
     )
     expect(trigger).toHaveFocus()
+  })
+
+  it('keeps the mobile drawer open for area selection and closes after a destination is chosen', async () => {
+    const user = userEvent.setup()
+    renderShell({ employees: ['list'], marketing_campaigns: ['list'] })
+    await user.click(screen.getByRole('button', { name: 'Open navigation menu' }))
+
+    const drawer = screen.getByRole('dialog', { name: 'Workspace navigation' })
+    await user.click(within(drawer).getByRole('button', { name: 'Marketing module' }))
+
+    expect(screen.getByRole('dialog', { name: 'Workspace navigation' })).toBeInTheDocument()
+    const destination = within(drawer).getByRole('link', { name: 'Command centre' })
+    await user.click(destination)
+    expect(screen.queryByRole('dialog', { name: 'Workspace navigation' })).not.toBeInTheDocument()
   })
 
   it('shows a permission-aware notification center and marks items read', async () => {

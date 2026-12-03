@@ -24,6 +24,26 @@
   --color-primary-subtle: #eff4ff;
   --color-primary-soft: #dbe6fe;
 
+  /* Business-area accents keep the navigation tree easy to scan. */
+  --color-nav-area-people: #6d28d9;
+  --color-nav-area-people-soft: #f5f3ff;
+  --color-nav-area-people-line: #ddd6fe;
+  --color-nav-area-operations: #0f766e;
+  --color-nav-area-operations-soft: #f0fdfa;
+  --color-nav-area-operations-line: #99f6e4;
+  --color-nav-area-revenue: #b91c1c;
+  --color-nav-area-revenue-soft: #fef2f2;
+  --color-nav-area-revenue-line: #fecaca;
+  --color-nav-area-insights: #b45309;
+  --color-nav-area-insights-soft: #fffbeb;
+  --color-nav-area-insights-line: #fde68a;
+  --color-nav-area-compliance: #475569;
+  --color-nav-area-compliance-soft: #f1f5f9;
+  --color-nav-area-compliance-line: #cbd5e1;
+  --color-nav-area-marketing: #4338ca;
+  --color-nav-area-marketing-soft: #eef2ff;
+  --color-nav-area-marketing-line: #c7d2fe;
+
   --color-neutral-50: #f8fafc;
   --color-neutral-100: #f1f5f9;
   --color-neutral-200: #e2e8f0;

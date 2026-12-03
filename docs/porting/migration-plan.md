@@ -177,7 +177,7 @@ A route is ready for review when:
 - It uses the verified API contract and correct permission names.
 - Loading, empty, populated, page/section error, pending mutation, and success states are intentional.
 - Forms preserve drafts on failure, map server field errors, prevent duplicate submission, and show success only after backend confirmation.
-- Services and Finance links remain hidden until their future launch and identity-sharing boundaries are reviewed. Marketing destinations are exposed only as their individual integrated routes pass review and their permissions allow access.
+- Services and Finance appear as disabled “Coming soon” module choices in the shared sidebar, with no navigation action or page content. Marketing navigation is permission-filtered; its registered page bodies remain Coming Soon placeholders until each route is reviewed and ported.
 - Any behavior difference is recorded and approved by the user.
 
 ## Open decisions to resolve during Phase 0

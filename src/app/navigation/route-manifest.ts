@@ -6,8 +6,8 @@ export interface PermissionRequirement {
 }
 
 export type NavigationGroup =
-  'Dashboard' | 'Company' | 'HR/Admin' | 'Marketing & Sales' | 'Operations'
-export type NavigationSection = 'Workspace' | 'People' | 'Revenue' | 'Operations'
+  'Dashboard' | 'Company' | 'HR/Admin' | 'Operations' | 'Marketing & Sales'
+export type NavigationSection = 'Workspace' | 'People' | 'Operations' | 'Revenue' | 'Insights'
 export type NavigationCategoryId =
   | 'my-work-output'
   | 'my-work-time'
@@ -21,17 +21,14 @@ export type NavigationCategoryId =
   | 'hr-operations'
   | 'hr-performance'
   | 'hr-recognition'
-  | 'revenue-integrated-work'
+  | 'revenue-leads'
   | 'revenue-execution'
   | 'revenue-overview'
-  | 'revenue-controls'
-  | 'revenue-marketing'
-  | 'revenue-operations'
-  | 'revenue-team'
-  | 'revenue-enablement-growth'
-  | 'revenue-commercial-operations'
-  | 'revenue-governance'
-  | 'revenue-campaign-operations'
+  | 'revenue-campaigns-content'
+  | 'revenue-partner-placements'
+  | 'revenue-customer-operations'
+  | 'revenue-team-enablement'
+  | 'revenue-approvals-cadence'
 
 export interface NavigationCategoryDefinition {
   id: NavigationCategoryId
@@ -61,17 +58,14 @@ export const NAVIGATION_CATEGORIES: Record<
     { id: 'hr-recognition', label: 'Recognition & employee relations' },
   ],
   'Marketing & Sales': [
-    { id: 'revenue-integrated-work', label: 'Integrated work' },
+    { id: 'revenue-overview', label: 'Overview & performance' },
+    { id: 'revenue-leads', label: 'Leads & pipeline' },
     { id: 'revenue-execution', label: 'Revenue execution' },
-    { id: 'revenue-overview', label: 'Overview' },
-    { id: 'revenue-controls', label: 'Revenue controls' },
-    { id: 'revenue-marketing', label: 'Marketing' },
-    { id: 'revenue-operations', label: 'Operations' },
-    { id: 'revenue-team', label: 'Team' },
-    { id: 'revenue-enablement-growth', label: 'Enablement & growth' },
-    { id: 'revenue-commercial-operations', label: 'Commercial operations' },
-    { id: 'revenue-governance', label: 'Governance' },
-    { id: 'revenue-campaign-operations', label: 'Campaign operations' },
+    { id: 'revenue-campaigns-content', label: 'Campaigns & content' },
+    { id: 'revenue-partner-placements', label: 'Partners & placements' },
+    { id: 'revenue-customer-operations', label: 'Customer operations' },
+    { id: 'revenue-team-enablement', label: 'Team & enablement' },
+    { id: 'revenue-approvals-cadence', label: 'Approvals & cadence' },
   ],
   Operations: [],
 }
@@ -97,9 +91,9 @@ const categoryByPath: Partial<Record<string, NavigationCategoryId>> = {
   '/company/org-chart': 'company-organization',
   '/company/board': 'company-governance',
   '/company/partners': 'company-governance',
+  '/company/approval-requests': 'company-governance',
   '/company/compliance': 'company-governance',
   '/company/audit-log': 'company-governance',
-  '/company/approval-requests': 'company-governance',
   '/company/approval-workflow': 'company-workflows',
   '/company/workspace-approvals': 'company-workflows',
   '/company/broadcast': 'company-workflows',
@@ -133,33 +127,34 @@ const categoryByPath: Partial<Record<string, NavigationCategoryId>> = {
   '/company/roles/detail': 'hr-workforce',
   '/company/roles/$roleId': 'hr-workforce',
   '/marketing': 'revenue-overview',
-  '/marketing/lead-journal': 'revenue-integrated-work',
+  '/marketing/lead-journal': 'revenue-leads',
+  '/marketing/lead-control': 'revenue-leads',
+  '/marketing/pipeline': 'revenue-leads',
+  '/marketing/new-lead': 'revenue-leads',
+  '/marketing/leads-detail': 'revenue-leads',
   '/marketing/revenue-command': 'revenue-execution',
   '/marketing/daily-execution': 'revenue-execution',
   '/marketing/turnaround': 'revenue-execution',
   '/marketing/dashboard': 'revenue-overview',
   '/marketing/okrs': 'revenue-overview',
-  '/marketing/lead-control': 'revenue-controls',
-  '/marketing/forecast': 'revenue-controls',
-  '/marketing/pipeline': 'revenue-marketing',
-  '/marketing/campaigns': 'revenue-marketing',
-  '/marketing/calendar': 'revenue-marketing',
-  '/marketing/media': 'revenue-marketing',
-  '/marketing/partners': 'revenue-operations',
-  '/marketing/analytics': 'revenue-operations',
-  '/marketing/support': 'revenue-operations',
-  '/marketing/team': 'revenue-team',
-  '/marketing/new-lead': 'revenue-team',
-  '/marketing/playbooks': 'revenue-enablement-growth',
-  '/marketing/coaching': 'revenue-enablement-growth',
-  '/marketing/content-studio': 'revenue-enablement-growth',
-  '/marketing/email-center': 'revenue-commercial-operations',
-  '/marketing/media-register': 'revenue-commercial-operations',
-  '/marketing/handoff': 'revenue-commercial-operations',
-  '/marketing/realtor-portal': 'revenue-commercial-operations',
-  '/marketing/partner-portal': 'revenue-commercial-operations',
-  '/marketing/approvals': 'revenue-governance',
-  '/marketing/marketing-meetings': 'revenue-campaign-operations',
+  '/marketing/forecast': 'revenue-overview',
+  '/marketing/analytics': 'revenue-overview',
+  '/marketing/campaigns': 'revenue-campaigns-content',
+  '/marketing/calendar': 'revenue-campaigns-content',
+  '/marketing/media': 'revenue-campaigns-content',
+  '/marketing/content-studio': 'revenue-campaigns-content',
+  '/marketing/email-center': 'revenue-campaigns-content',
+  '/marketing/partners': 'revenue-partner-placements',
+  '/marketing/media-register': 'revenue-partner-placements',
+  '/marketing/realtor-portal': 'revenue-partner-placements',
+  '/marketing/partner-portal': 'revenue-partner-placements',
+  '/marketing/support': 'revenue-customer-operations',
+  '/marketing/handoff': 'revenue-customer-operations',
+  '/marketing/team': 'revenue-team-enablement',
+  '/marketing/playbooks': 'revenue-team-enablement',
+  '/marketing/coaching': 'revenue-team-enablement',
+  '/marketing/approvals': 'revenue-approvals-cadence',
+  '/marketing/marketing-meetings': 'revenue-approvals-cadence',
 }
 
 /** A single source for protected route guards, sidebar entries, breadcrumbs and landing order. */
@@ -1008,6 +1003,8 @@ export const PROTECTED_DESTINATIONS: ProtectedDestination[] = [
     ['kpis'],
     'target',
     135,
+    true,
+    'Targets & progress',
   ),
   destination(
     '/marketing/lead-control',
@@ -1022,10 +1019,12 @@ export const PROTECTED_DESTINATIONS: ProtectedDestination[] = [
     '/marketing/forecast',
     'Forecast & coverage',
     'Marketing & Sales',
-    any(p('budgets', 'list')),
-    ['budgets'],
+    any(p('revenue_execution', 'view')),
+    ['revenue_execution'],
     'chart',
     137,
+    true,
+    'Revenue forecast',
   ),
   destination(
     '/marketing/pipeline',
@@ -1035,6 +1034,8 @@ export const PROTECTED_DESTINATIONS: ProtectedDestination[] = [
     ['leads'],
     'workflow',
     138,
+    true,
+    'CRM pipeline',
   ),
   destination(
     '/marketing/campaigns',
@@ -1080,6 +1081,8 @@ export const PROTECTED_DESTINATIONS: ProtectedDestination[] = [
     ['stats'],
     'chart',
     143,
+    true,
+    'Analytics & reports',
   ),
   destination(
     '/marketing/support',
@@ -1089,6 +1092,8 @@ export const PROTECTED_DESTINATIONS: ProtectedDestination[] = [
     ['clients'],
     'people',
     144,
+    true,
+    'Customer support',
   ),
   destination(
     '/marketing/team',
@@ -1107,6 +1112,8 @@ export const PROTECTED_DESTINATIONS: ProtectedDestination[] = [
     ['leads'],
     'user',
     146,
+    true,
+    'Register new lead',
   ),
   destination(
     '/marketing/playbooks',
@@ -1152,6 +1159,8 @@ export const PROTECTED_DESTINATIONS: ProtectedDestination[] = [
     ['marketing_campaigns'],
     'book',
     151,
+    true,
+    'Media placements',
   ),
   destination(
     '/marketing/handoff',
@@ -1161,6 +1170,8 @@ export const PROTECTED_DESTINATIONS: ProtectedDestination[] = [
     ['clients'],
     'workflow',
     152,
+    true,
+    'Sales & allocation handoff',
   ),
   destination(
     '/marketing/realtor-portal',
@@ -1170,6 +1181,8 @@ export const PROTECTED_DESTINATIONS: ProtectedDestination[] = [
     ['marketing_campaigns'],
     'people',
     153,
+    true,
+    'Realtor network',
   ),
   destination(
     '/marketing/partner-portal',
@@ -1197,6 +1210,8 @@ export const PROTECTED_DESTINATIONS: ProtectedDestination[] = [
     ['marketing_campaigns'],
     'calendar',
     156,
+    true,
+    'Meetings & decisions',
   ),
   // Existing lead notifications target this detail path; keep that route internal.
   destination(
@@ -1215,8 +1230,16 @@ export const NAVIGATION_GROUPS: readonly NavigationGroup[] = [
   'Dashboard',
   'Company',
   'HR/Admin',
-  'Marketing & Sales',
   'Operations',
+  'Marketing & Sales',
+]
+
+export const NAVIGATION_SECTIONS: readonly NavigationSection[] = [
+  'Workspace',
+  'People',
+  'Operations',
+  'Revenue',
+  'Insights',
 ]
 
 export function destinationForPath(pathname: string): ProtectedDestination | undefined {

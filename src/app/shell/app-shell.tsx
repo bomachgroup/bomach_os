@@ -35,14 +35,68 @@ import { clearWorkspaceMemory, saveWorkspaceLocation } from '@/shared/auth/works
 import { clearWorkspaceMode } from '@/shared/auth/workspace-mode'
 import { ShellIcon } from './shell-icons'
 import { NotificationCenter, NotificationDeliveryBridge } from './notification-center'
-import { Sidebar, type SidebarPreferences } from './sidebar'
-import { handleDrawerKeyDown } from './shell-utils'
+import {
+  Sidebar,
+  type SidebarFocusTarget,
+  type SidebarPreferences,
+  type SidebarView,
+} from './sidebar'
+import { CommandPalette } from './command-palette'
+import { handleDrawerKeyDown, navigationGroupLabel } from './shell-utils'
 import { displayName, initials } from './account-utils'
 import { PageLayout } from '@/shared/ui/page-layout'
 import { Skeleton } from '@/shared/ui/feedback-states'
 
 const PREFERENCES_KEY = 'bomach.sidebar.preferences.v2'
 const LEGACY_PREFERENCES_KEY = 'bomach.sidebar.preferences.v1'
+const RECENT_DESTINATIONS_KEY = 'bomach.navigation.recent.v1'
+const MAX_RECENT_DESTINATIONS = 8
+
+function sidebarViewForPath(
+  pathname: string,
+  permissions?: AuthenticatedSession['permissions'],
+): SidebarView {
+  const destination = destinationForPath(pathname)
+  if (!destination || (permissions && !canVisitDestination(destination, permissions))) return null
+  switch (destination.group) {
+    case 'Company':
+      return 'Company'
+    case 'HR/Admin':
+      return 'HR'
+    case 'Operations':
+      return 'Operations'
+    case 'Marketing & Sales':
+      return 'Marketing'
+    case 'Dashboard':
+      return null
+    default:
+      return null
+  }
+}
+
+function recentDestinationsKey(userId: string | number) {
+  return `${RECENT_DESTINATIONS_KEY}:${userId}`
+}
+
+function readRecentDestinations(key: string) {
+  try {
+    const value = window.sessionStorage.getItem(key)
+    const paths: unknown = value ? JSON.parse(value) : []
+    return Array.isArray(paths)
+      ? paths.filter((path): path is string => typeof path === 'string')
+      : []
+  } catch {
+    return []
+  }
+}
+
+function writeRecentDestinations(key: string, paths: string[]) {
+  try {
+    window.sessionStorage.setItem(key, JSON.stringify(paths))
+  } catch {
+    // Recent destinations are a convenience; navigation remains available without storage.
+  }
+}
 
 const initialPreferences: SidebarPreferences = {
   collapsed: false,
@@ -93,6 +147,51 @@ function loadPreferences(): SidebarPreferences {
   }
 }
 
+function revealDestinationInPreferences(
+  current: SidebarPreferences,
+  destination: ProtectedDestination | undefined,
+  availableDestinations?: readonly ProtectedDestination[],
+): SidebarPreferences {
+  if (!destination || destination.path === '/dashboard') return current
+  if (
+    availableDestinations &&
+    !availableDestinations.some((item) => item.group === destination.group)
+  ) {
+    return current
+  }
+
+  const expandedGroups = current.expandedGroups.includes(destination.group)
+    ? current.expandedGroups
+    : [...current.expandedGroups, destination.group]
+  const collapsedGroups = current.collapsedGroups.filter((group) => group !== destination.group)
+  const categoryId = destination.navigationCategory
+  const hasVisibleCategory = Boolean(
+    categoryId &&
+    (!availableDestinations ||
+      availableDestinations.some(
+        (item) => item.group === destination.group && item.navigationCategory === categoryId,
+      )),
+  )
+  const expandedCategories =
+    categoryId && hasVisibleCategory && !current.expandedCategories.includes(categoryId)
+      ? [...current.expandedCategories, categoryId]
+      : current.expandedCategories
+  const collapsedCategories =
+    categoryId && hasVisibleCategory
+      ? current.collapsedCategories.filter((category) => category !== categoryId)
+      : current.collapsedCategories
+
+  if (
+    expandedGroups === current.expandedGroups &&
+    collapsedGroups === current.collapsedGroups &&
+    expandedCategories === current.expandedCategories &&
+    collapsedCategories === current.collapsedCategories
+  ) {
+    return current
+  }
+  return { ...current, expandedGroups, collapsedGroups, expandedCategories, collapsedCategories }
+}
+
 function savePreferences(preferences: SidebarPreferences) {
   try {
     window.localStorage.setItem(PREFERENCES_KEY, JSON.stringify(preferences))
@@ -138,26 +237,61 @@ export function AppShell({ children }: { children?: ReactNode }) {
   const [pendingPathname, setPendingPathname] = useState<string | null>(null)
   const [expandedPathname, setExpandedPathname] = useState(pathname)
   const { data: session } = useQuery(authSessionQueryOptions())
-  const [preferences, setPreferences] = useState<SidebarPreferences>(loadPreferences)
+  const [preferences, setPreferences] = useState<SidebarPreferences>(() =>
+    revealDestinationInPreferences(loadPreferences(), destinationForPath(pathname)),
+  )
   const [isDesktop, setIsDesktop] = useState(() => window.matchMedia('(min-width: 1100px)').matches)
   const [drawerOpen, setDrawerOpen] = useState(false)
   const [profileOpen, setProfileOpen] = useState(false)
   const [signOutOpen, setSignOutOpen] = useState(false)
-  const [searchQuery, setSearchQuery] = useState('')
-  const searchFocusRequested = useRef(false)
+  const [commandPaletteOpen, setCommandPaletteOpen] = useState(false)
+  const [sidebarViewOverride, setSidebarViewOverride] = useState<{
+    pathname: string
+    view: SidebarView
+  } | null>(null)
+  const [focusedNavigationGroup, setFocusedNavigationGroup] = useState<NavigationGroup | null>(null)
+  const [sidebarFocusSequence, setSidebarFocusSequence] = useState(0)
   const drawerRef = useRef<HTMLDivElement>(null)
+  const desktopSidebarRef = useRef<HTMLElement>(null)
   const drawerTriggerRef = useRef<HTMLButtonElement>(null)
-  const searchInputRef = useRef<HTMLInputElement>(null)
+  const searchTriggerRef = useRef<HTMLButtonElement>(null)
+  const routeScrollPending = useRef(true)
+  const pendingNavigationGroupFocus = useRef<NavigationGroup | null>(null)
+  const pendingSidebarFocus = useRef<SidebarFocusTarget | null>(null)
+  const previousDrawerOpen = useRef(false)
+  const previousDesktopMode = useRef(isDesktop)
+  const previousSidebarCollapsed = useRef(preferences.collapsed)
   const sidebarDestinations = useMemo(
     () => (session ? sidebarDestinationsFor(session.permissions) : []),
     [session],
   )
   const activePath = pendingPathname ?? pathname
+  const selectedModule =
+    sidebarViewOverride?.pathname === pathname
+      ? sidebarViewOverride.view
+      : sidebarViewForPath(pathname, session?.permissions)
+  const recentPaths = useMemo(() => {
+    if (!session) return []
+    const key = recentDestinationsKey(session.user.id)
+    const availablePaths = new Set(sidebarDestinations.map((destination) => destination.path))
+    let paths = readRecentDestinations(key).filter((path) => availablePaths.has(path))
+    const current = destinationForPath(pathname)
+    if (current && availablePaths.has(current.path)) {
+      paths = [current.path, ...paths.filter((path) => path !== current.path)]
+    }
+    return paths.slice(0, MAX_RECENT_DESTINATIONS)
+  }, [pathname, session, sidebarDestinations])
+
+  const selectSidebarModule = useCallback(
+    (view: SidebarView) => setSidebarViewOverride({ pathname, view }),
+    [pathname],
+  )
 
   useEffect(() => {
     const unsubscribeBeforeNavigate = router.subscribe('onBeforeNavigate', (event) => {
       setPendingPathname((current) => {
         if (event.pathChanged) {
+          setSidebarViewOverride(null)
           return event.toLocation.pathname
         }
         if (current === event.toLocation.pathname) return current
@@ -165,15 +299,26 @@ export function AppShell({ children }: { children?: ReactNode }) {
       })
     })
     const unsubscribeResolved = router.subscribe('onResolved', () => {
+      routeScrollPending.current = true
+      pendingNavigationGroupFocus.current = null
+      setFocusedNavigationGroup(null)
       setPendingPathname(null)
-      setExpandedPathname(router.state.location.pathname)
+      const resolvedPathname = router.state.location.pathname
+      setExpandedPathname(resolvedPathname)
+      setPreferences((current) =>
+        revealDestinationInPreferences(
+          current,
+          destinationForPath(resolvedPathname),
+          sidebarDestinations,
+        ),
+      )
     })
 
     return () => {
       unsubscribeBeforeNavigate()
       unsubscribeResolved()
     }
-  }, [router])
+  }, [router, sidebarDestinations])
 
   useEffect(() => {
     savePreferences(preferences)
@@ -181,10 +326,12 @@ export function AppShell({ children }: { children?: ReactNode }) {
 
   useEffect(() => {
     if (!session) return
+    writeRecentDestinations(recentDestinationsKey(session.user.id), recentPaths)
+
     const destination = destinationForPath(pathname)
     if (!destination || !canVisitDestination(destination, session.permissions)) return
     saveWorkspaceLocation(session.user.id, 'os', locationHref)
-  }, [locationHref, pathname, session])
+  }, [locationHref, pathname, recentPaths, session])
 
   useEffect(() => {
     const media = window.matchMedia('(min-width: 1100px)')
@@ -210,28 +357,123 @@ export function AppShell({ children }: { children?: ReactNode }) {
   }, [drawerOpen])
 
   useLayoutEffect(() => {
-    if (!drawerOpen) return
-    const navigation = drawerRef.current?.querySelector<HTMLElement>(
-      'nav[aria-label="Main navigation"]',
-    )
+    const drawerJustOpened = drawerOpen && !previousDrawerOpen.current
+    const desktopModeChanged = isDesktop !== previousDesktopMode.current
+    const sidebarCollapseChanged = preferences.collapsed !== previousSidebarCollapsed.current
+    const groupFocusPending = pendingNavigationGroupFocus.current
+    const sidebarFocusPending = pendingSidebarFocus.current
+    previousDrawerOpen.current = drawerOpen
+    previousDesktopMode.current = isDesktop
+    previousSidebarCollapsed.current = preferences.collapsed
+
+    if (
+      !routeScrollPending.current &&
+      !drawerJustOpened &&
+      !desktopModeChanged &&
+      !sidebarCollapseChanged &&
+      !groupFocusPending &&
+      !sidebarFocusPending
+    ) {
+      return
+    }
+
+    const sidebarRoot = isDesktop
+      ? desktopSidebarRef.current
+      : drawerOpen
+        ? drawerRef.current
+        : null
+    const navigation = sidebarRoot?.querySelector<HTMLElement>('nav[aria-label="Main navigation"]')
     if (!navigation) return
+    if (sidebarFocusPending) {
+      const focusTarget = Array.from(
+        navigation.querySelectorAll<HTMLElement>('[data-sidebar-focus]'),
+      ).find((element) => element.dataset.sidebarFocus === sidebarFocusPending)
+      if (!focusTarget) return
+      const navigationBounds = navigation.getBoundingClientRect()
+      const targetBounds = focusTarget.getBoundingClientRect()
+      navigation.scrollTop = Math.max(
+        0,
+        navigation.scrollTop + targetBounds.top - navigationBounds.top - 12,
+      )
+      focusTarget.focus({ preventScroll: true })
+      pendingSidebarFocus.current = null
+      routeScrollPending.current = false
+      return
+    }
+    if (groupFocusPending) {
+      const groupLabel = `${navigationGroupLabel(groupFocusPending)} navigation group`
+      const groupTrigger = Array.from(
+        navigation.querySelectorAll<HTMLButtonElement>('button[aria-label]'),
+      ).find((button) => button.getAttribute('aria-label') === groupLabel)
+      if (!groupTrigger) return
+      const navigationBounds = navigation.getBoundingClientRect()
+      const groupBounds = groupTrigger.getBoundingClientRect()
+      navigation.scrollTop = Math.max(
+        0,
+        navigation.scrollTop + groupBounds.top - navigationBounds.top - 12,
+      )
+      groupTrigger.focus({ preventScroll: true })
+      pendingNavigationGroupFocus.current = null
+      routeScrollPending.current = false
+      return
+    }
+    const currentDestination = destinationForPath(pathname)
+    const navigationLinks = Array.from(navigation.querySelectorAll<HTMLElement>('a[href]'))
     const activeLinks = Array.from(
       navigation.querySelectorAll<HTMLElement>('a[aria-current="page"]'),
     )
     const activeLink =
+      navigationLinks.find(
+        (link) =>
+          !link.closest('[aria-label="Pinned destinations"]') &&
+          (link.getAttribute('href') === pathname ||
+            link.getAttribute('href') === currentDestination?.path),
+      ) ??
       activeLinks.find((link) => !link.closest('[aria-label="Pinned destinations"]')) ??
       activeLinks[0]
     if (!activeLink) return
+    routeScrollPending.current = false
     const activeRow = activeLink.closest<HTMLElement>('.nav-row') ?? activeLink
     const navigationBounds = navigation.getBoundingClientRect()
     const activeBounds = activeRow.getBoundingClientRect()
-    const centeredScrollTop =
-      navigation.scrollTop +
-      activeBounds.top -
-      navigationBounds.top -
-      (navigation.clientHeight - activeBounds.height) / 2
-    navigation.scrollTop = Math.max(0, centeredScrollTop)
-  }, [drawerOpen, pathname])
+    if (drawerOpen) {
+      const centeredScrollTop =
+        navigation.scrollTop +
+        activeBounds.top -
+        navigationBounds.top -
+        (navigation.clientHeight - activeBounds.height) / 2
+      navigation.scrollTop = Math.max(0, centeredScrollTop)
+      return
+    }
+    if (activeBounds.top < navigationBounds.top) {
+      navigation.scrollTop -= navigationBounds.top - activeBounds.top
+    } else if (activeBounds.bottom > navigationBounds.bottom) {
+      navigation.scrollTop += activeBounds.bottom - navigationBounds.bottom
+    }
+  }, [
+    drawerOpen,
+    expandedPathname,
+    isDesktop,
+    pathname,
+    preferences.collapsed,
+    preferences.collapsedCategories,
+    preferences.collapsedGroups,
+    preferences.expandedCategories,
+    preferences.expandedGroups,
+    focusedNavigationGroup,
+    selectedModule,
+    sidebarFocusSequence,
+  ])
+
+  const focusNavigationGroup = useCallback((group: NavigationGroup, scrollIntoView: boolean) => {
+    setFocusedNavigationGroup(group)
+    pendingNavigationGroupFocus.current = scrollIntoView ? group : null
+  }, [])
+
+  const focusSidebarTarget = useCallback((target: SidebarFocusTarget) => {
+    pendingSidebarFocus.current = target
+    setSidebarFocusSequence((sequence) => sequence + 1)
+  }, [])
 
   const updatePreferences = useCallback(
     (updater: (current: SidebarPreferences) => SidebarPreferences) => {
@@ -240,44 +482,34 @@ export function AppShell({ children }: { children?: ReactNode }) {
     [],
   )
 
-  const focusSidebarSearch = useCallback(() => {
-    const desktop = window.matchMedia('(min-width: 1100px)').matches
-    if (desktop && preferences.collapsed) {
-      searchFocusRequested.current = true
-      updatePreferences((current) => ({ ...current, collapsed: false }))
-    } else if (desktop || drawerOpen) {
-      searchInputRef.current?.focus()
-    } else {
-      searchFocusRequested.current = true
-      setDrawerOpen(true)
-    }
-  }, [drawerOpen, preferences.collapsed, updatePreferences])
-
-  useEffect(() => {
-    if (!searchFocusRequested.current) return
-    const desktop = window.matchMedia('(min-width: 1100px)').matches
-    if (!desktop && !drawerOpen) return
-    if (desktop && preferences.collapsed) return
-    searchInputRef.current?.focus()
-    searchFocusRequested.current = false
-  }, [drawerOpen, preferences.collapsed])
+  const openCommandPalette = useCallback(() => {
+    setDrawerOpen(false)
+    setCommandPaletteOpen(true)
+  }, [])
 
   useEffect(() => {
     const onKeyDown = (event: globalThis.KeyboardEvent) => {
       if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'k') {
         event.preventDefault()
-        focusSidebarSearch()
+        openCommandPalette()
       }
-      if (event.key === 'Escape' && drawerOpen) setDrawerOpen(false)
+      if (event.key === 'Escape' && drawerOpen && !commandPaletteOpen) setDrawerOpen(false)
     }
     document.addEventListener('keydown', onKeyDown)
     return () => document.removeEventListener('keydown', onKeyDown)
-  }, [drawerOpen, focusSidebarSearch])
+  }, [commandPaletteOpen, drawerOpen, openCommandPalette])
 
   const logoutMutation = useMutation({
     mutationFn: authApi.logout,
     onSuccess: async () => {
       clearWorkspaceMemory(session?.user.id)
+      if (session) {
+        try {
+          window.sessionStorage.removeItem(recentDestinationsKey(session.user.id))
+        } catch {
+          // Sign-out should not fail because browser storage is unavailable.
+        }
+      }
       window.sessionStorage.removeItem(SESSION_ESTABLISHED_KEY)
       window.sessionStorage.removeItem(SESSION_EXPIRED_NOTICE_KEY)
       clearWorkspaceMode()
@@ -309,19 +541,7 @@ export function AppShell({ children }: { children?: ReactNode }) {
         className="bg-surface border-border-subtle phone:px-4 tablet:px-6 sticky top-0 z-50 flex h-16 shrink-0 items-center gap-2 border-b px-3"
       >
         <div className="flex min-w-0 items-center gap-2">
-          {isDesktop ? (
-            <Button
-              variant="ghost"
-              size="icon"
-              aria-label={preferences.collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
-              title={preferences.collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
-              onClick={() =>
-                updatePreferences((current) => ({ ...current, collapsed: !current.collapsed }))
-              }
-            >
-              <ShellIcon name={preferences.collapsed ? 'expand' : 'collapse'} className="size-5" />
-            </Button>
-          ) : (
+          {!isDesktop ? (
             <Button
               ref={drawerTriggerRef}
               variant="ghost"
@@ -334,7 +554,7 @@ export function AppShell({ children }: { children?: ReactNode }) {
             >
               <ShellIcon name="menu" className="size-5" />
             </Button>
-          )}
+          ) : null}
           <Link
             to="/dashboard"
             aria-label="Bomach OS home"
@@ -353,13 +573,14 @@ export function AppShell({ children }: { children?: ReactNode }) {
             variant="ghost"
             size="sm"
             className="phone:px-3 min-h-10 px-2"
+            ref={searchTriggerRef}
             aria-label="Search pages"
-            title="Search pages (Ctrl K)"
-            onClick={focusSidebarSearch}
+            title="Search pages (Ctrl/Cmd K)"
+            onClick={openCommandPalette}
             leadingIcon={<ShellIcon name="search" className="size-[18px] shrink-0" />}
           >
             <span className="phone:inline hidden">Search</span>
-            <kbd className="text-caption text-text-muted desktop:inline hidden">Ctrl K</kbd>
+            <kbd className="text-caption text-text-muted desktop:inline hidden">Ctrl/⌘ K</kbd>
           </Button>
           {hasPermission(session.permissions, 'notifications', 'list') ? (
             <NotificationCenter session={session} />
@@ -383,6 +604,8 @@ export function AppShell({ children }: { children?: ReactNode }) {
 
       <div className="flex min-h-0 flex-1">
         <aside
+          ref={desktopSidebarRef}
+          id="desktop-navigation"
           className={`desktop:sticky desktop:top-16 desktop:z-30 desktop:flex desktop:h-[calc(100svh-4rem)] desktop:shrink-0 hidden transition-[width] duration-200 ease-in-out motion-reduce:transition-none ${preferences.collapsed ? 'desktop:w-[72px]' : 'desktop:w-[300px]'}`}
         >
           <Sidebar
@@ -391,11 +614,16 @@ export function AppShell({ children }: { children?: ReactNode }) {
             destinations={sidebarDestinations}
             preferences={preferences}
             onPreferencesChange={updatePreferences}
-            searchQuery={searchQuery}
-            onSearchQueryChange={setSearchQuery}
-            searchInputRef={searchInputRef}
-            onOpenSearch={focusSidebarSearch}
+            onOpenSearch={openCommandPalette}
             onNavigate={closeDrawer}
+            focusedGroup={focusedNavigationGroup}
+            onFocusGroup={focusNavigationGroup}
+            selectedModule={selectedModule}
+            onSelectModule={selectSidebarModule}
+            onFocusSidebarTarget={focusSidebarTarget}
+            onToggleCollapse={() =>
+              updatePreferences((current) => ({ ...current, collapsed: !current.collapsed }))
+            }
           />
         </aside>
 
@@ -432,16 +660,45 @@ export function AppShell({ children }: { children?: ReactNode }) {
               destinations={sidebarDestinations}
               preferences={{ ...preferences, collapsed: false }}
               onPreferencesChange={updatePreferences}
-              searchQuery={searchQuery}
-              onSearchQueryChange={setSearchQuery}
-              searchInputRef={searchInputRef}
-              onOpenSearch={focusSidebarSearch}
+              onOpenSearch={openCommandPalette}
               onNavigate={closeDrawer}
               onCloseDrawer={closeDrawer}
+              focusedGroup={focusedNavigationGroup}
+              onFocusGroup={focusNavigationGroup}
+              selectedModule={selectedModule}
+              onSelectModule={selectSidebarModule}
+              onFocusSidebarTarget={focusSidebarTarget}
             />
           </div>
         </div>
       ) : null}
+
+      <CommandPalette
+        open={commandPaletteOpen}
+        onOpenChange={setCommandPaletteOpen}
+        destinations={sidebarDestinations}
+        recentPaths={recentPaths}
+        activePath={activePath}
+        returnFocusRef={searchTriggerRef}
+        onSelect={(destination) => {
+          updatePreferences((current) => ({
+            ...current,
+            expandedGroups: [...new Set([...current.expandedGroups, destination.group])],
+            collapsedGroups: current.collapsedGroups.filter((group) => group !== destination.group),
+            ...(destination.navigationCategory
+              ? {
+                  expandedCategories: [
+                    ...new Set([...current.expandedCategories, destination.navigationCategory]),
+                  ],
+                  collapsedCategories: current.collapsedCategories.filter(
+                    (category) => category !== destination.navigationCategory,
+                  ),
+                }
+              : {}),
+          }))
+          void navigate({ to: destination.path as never })
+        }}
+      />
 
       <ProfileDialog
         open={profileOpen}

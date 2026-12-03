@@ -2,7 +2,10 @@ import { describe, expect, it } from 'vitest'
 
 import {
   canVisitDestination,
+  NAVIGATION_CATEGORIES,
+  NAVIGATION_SECTIONS,
   PROTECTED_DESTINATIONS,
+  sidebarDestinationsFor,
   type ProtectedDestination,
 } from '@/app/navigation/route-manifest'
 import {
@@ -108,6 +111,18 @@ describe('auth navigation', () => {
     expect(sidebar.filter((destination) => destination.group === 'Marketing & Sales')).toHaveLength(
       27,
     )
+    expect(NAVIGATION_SECTIONS).toEqual([
+      'Workspace',
+      'People',
+      'Operations',
+      'Revenue',
+      'Insights',
+    ])
+    expect(
+      sidebar
+        .filter((destination) => destination.group === 'Marketing & Sales')
+        .every((destination) => destination.section === 'Revenue'),
+    ).toBe(true)
     expect(sidebar.filter((destination) => destination.group === 'Operations')).toHaveLength(8)
     expect(sidebar.find((destination) => destination.path === '/company/overview')?.order).toBe(9)
     expect(sidebar.find((destination) => destination.path === '/hr')?.order).toBe(29)
@@ -119,12 +134,141 @@ describe('auth navigation', () => {
     ).toBe(true)
     expect(sidebar.some((destination) => destination.path === '/company/partners')).toBe(true)
     expect(sidebar.some((destination) => destination.path === '/marketing/campaigns')).toBe(true)
+    expect(
+      sidebar
+        .filter((destination) =>
+          ['/company/compliance', '/company/audit-log'].includes(destination.path),
+        )
+        .every(
+          (destination) =>
+            destination.group === 'Company' &&
+            destination.navigationCategory === 'company-governance',
+        ),
+    ).toBe(true)
     expect(sidebar.some((destination) => destination.path === '/marketing/funnel-audit')).toBe(
       false,
     )
     expect(
       PROTECTED_DESTINATIONS.find((destination) => destination.path === '/company/knowledge-base')
         ?.inSidebar,
+    ).toBe(false)
+  })
+
+  it('groups every Marketing sidebar route by the current work its page supports', () => {
+    const marketingGroups = [
+      {
+        id: 'revenue-overview',
+        label: 'Overview & performance',
+        paths: [
+          '/marketing/dashboard',
+          '/marketing/okrs',
+          '/marketing/forecast',
+          '/marketing/analytics',
+        ],
+      },
+      {
+        id: 'revenue-leads',
+        label: 'Leads & pipeline',
+        paths: [
+          '/marketing/lead-journal',
+          '/marketing/lead-control',
+          '/marketing/pipeline',
+          '/marketing/new-lead',
+        ],
+      },
+      {
+        id: 'revenue-execution',
+        label: 'Revenue execution',
+        paths: [
+          '/marketing/revenue-command',
+          '/marketing/daily-execution',
+          '/marketing/turnaround',
+        ],
+      },
+      {
+        id: 'revenue-campaigns-content',
+        label: 'Campaigns & content',
+        paths: [
+          '/marketing/campaigns',
+          '/marketing/calendar',
+          '/marketing/media',
+          '/marketing/content-studio',
+          '/marketing/email-center',
+        ],
+      },
+      {
+        id: 'revenue-partner-placements',
+        label: 'Partners & placements',
+        paths: [
+          '/marketing/partners',
+          '/marketing/media-register',
+          '/marketing/realtor-portal',
+          '/marketing/partner-portal',
+        ],
+      },
+      {
+        id: 'revenue-customer-operations',
+        label: 'Customer operations',
+        paths: ['/marketing/support', '/marketing/handoff'],
+      },
+      {
+        id: 'revenue-team-enablement',
+        label: 'Team & enablement',
+        paths: ['/marketing/team', '/marketing/playbooks', '/marketing/coaching'],
+      },
+      {
+        id: 'revenue-approvals-cadence',
+        label: 'Approvals & cadence',
+        paths: ['/marketing/approvals', '/marketing/marketing-meetings'],
+      },
+    ] as const
+
+    expect(NAVIGATION_CATEGORIES['Marketing & Sales']).toEqual(
+      marketingGroups.map(({ id, label }) => ({ id, label })),
+    )
+
+    for (const group of marketingGroups) {
+      for (const path of group.paths) {
+        expect(
+          PROTECTED_DESTINATIONS.find((destination) => destination.path === path)
+            ?.navigationCategory,
+        ).toBe(group.id)
+      }
+    }
+
+    expect(
+      PROTECTED_DESTINATIONS.find((destination) => destination.path === '/marketing/leads-detail')
+        ?.navigationCategory,
+    ).toBe('revenue-leads')
+    expect(
+      PROTECTED_DESTINATIONS.find((destination) => destination.path === '/marketing/pipeline')
+        ?.navigationLabel,
+    ).toBe('CRM pipeline')
+  })
+
+  it('shows Revenue forecast only to users who can view revenue execution', () => {
+    const forecast = PROTECTED_DESTINATIONS.find(
+      (destination) => destination.path === '/marketing/forecast',
+    )
+    expect(forecast?.requiredPermissions).toEqual([
+      { resource: 'revenue_execution', action: 'view' },
+    ])
+    expect(forecast?.visibleResources).toEqual(['revenue_execution'])
+
+    expect(
+      sidebarDestinationsFor({ revenue_execution: ['view'] }).some(
+        (destination) => destination.path === '/marketing/forecast',
+      ),
+    ).toBe(true)
+    expect(
+      sidebarDestinationsFor({ revenue_execution: ['list'] }).some(
+        (destination) => destination.path === '/marketing/forecast',
+      ),
+    ).toBe(false)
+    expect(
+      sidebarDestinationsFor({ budgets: ['list'] }).some(
+        (destination) => destination.path === '/marketing/forecast',
+      ),
     ).toBe(false)
   })
 
