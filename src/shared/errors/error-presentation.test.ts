@@ -40,4 +40,29 @@ describe('presentError', () => {
       retryable: false,
     })
   })
+
+  it('presents malformed server responses as retryable page errors', () => {
+    const error = new ApiError('The server returned an unreadable response.', {
+      status: 200,
+      code: 'INVALID_RESPONSE',
+    })
+
+    expect(presentError(error, 'page-load')).toMatchObject({
+      title: 'Unable to load this page',
+      message: 'The server returned an unreadable response. Please try again.',
+      placement: 'page',
+      retryable: true,
+    })
+  })
+
+  it('keeps throttled requests retryable with a wait message', () => {
+    const error = new ApiError('Too many requests', { status: 429 })
+
+    expect(presentError(error, 'section-load')).toMatchObject({
+      title: 'Too many requests',
+      message: 'Please wait a moment before trying again.',
+      placement: 'section',
+      retryable: true,
+    })
+  })
 })

@@ -41,6 +41,8 @@ describe('Marketing app access', () => {
   })
 
   it('does not show Marketing for unrelated permissions', () => {
-    expect(canAccessMarketingApp({ hr_employees: ['list'], service_requests: ['approve'] })).toBe(false)
+    expect(canAccessMarketingApp({ hr_employees: ['list'], service_requests: ['approve'] })).toBe(
+      false,
+    )
   })
 })

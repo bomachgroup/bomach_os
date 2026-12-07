@@ -416,7 +416,7 @@ describe('authenticated app shell', () => {
       }),
     )
     const user = userEvent.setup()
-    renderShell({ marketing_campaigns: ['list'] })
+    renderShell({ revenue_execution: ['view'] })
 
     const sidebar = screen.getByRole('complementary')
     const navigation = sidebar.querySelector<HTMLElement>('nav[aria-label="Main navigation"]')
@@ -556,7 +556,7 @@ describe('authenticated app shell', () => {
 
   it('keeps the mobile drawer open for area selection and closes after a destination is chosen', async () => {
     const user = userEvent.setup()
-    renderShell({ employees: ['list'], marketing_campaigns: ['list'] })
+    renderShell({ employees: ['list'], revenue_execution: ['view'] })
     await user.click(screen.getByRole('button', { name: 'Open navigation menu' }))
 
     const drawer = screen.getByRole('dialog', { name: 'Workspace navigation' })

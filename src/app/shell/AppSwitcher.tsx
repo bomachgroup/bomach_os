@@ -72,9 +72,7 @@ function SwitchTransition({
       role="status"
       aria-live="polite"
       aria-label={
-        phase === 'departing'
-          ? `Switching to ${destination.label}`
-          : `Opening ${destination.label}`
+        phase === 'departing' ? `Switching to ${destination.label}` : `Opening ${destination.label}`
       }
     >
       <div className="workspace-switch-card">
@@ -102,9 +100,7 @@ function SwitchTransition({
         </div>
         <p className="workspace-switch-eyebrow">BOMACH WORKSPACE</p>
         <p className="workspace-switch-title">
-          {phase === 'departing'
-            ? `Leaving ${source.label}`
-            : `${destination.label} is ready`}
+          {phase === 'departing' ? `Leaving ${source.label}` : `${destination.label} is ready`}
         </p>
         <p className="workspace-switch-description">
           {phase === 'departing'
@@ -153,8 +149,7 @@ export function AppSwitcher({
   useEffect(() => {
     const timer = window.setTimeout(() => {
       const transition = consumeWorkspaceSwitchTransition(currentApp)
-      const reducedMotion =
-        window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false
+      const reducedMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false
       if (transition && !reducedMotion) setArriving(transition)
     }, 0)
     return () => window.clearTimeout(timer)
@@ -220,8 +215,7 @@ export function AppSwitcher({
     detailsRef.current?.removeAttribute('open')
     setSwitching(transition)
 
-    const reducedMotion =
-      window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false
+    const reducedMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false
     window.setTimeout(
       () => window.location.assign(href),
       reducedMotion ? 0 : WORKSPACE_SWITCH_DELAY_MS,
@@ -316,23 +310,23 @@ export function AppSwitcher({
           </div>
         </div>
       </details>
-      {switching ? (
-        (() => {
-          const source = findWorkspaceApp(switching.sourceApp)
-          const destination = findWorkspaceApp(switching.targetApp)
-          return source && destination
-            ? createPortal(
-                <SwitchTransition
-                  source={source}
-                  destination={destination}
-                  origin={switching.origin}
-                  phase="departing"
-                />,
-                document.body,
-              )
-            : null
-        })()
-      ) : null}
+      {switching
+        ? (() => {
+            const source = findWorkspaceApp(switching.sourceApp)
+            const destination = findWorkspaceApp(switching.targetApp)
+            return source && destination
+              ? createPortal(
+                  <SwitchTransition
+                    source={source}
+                    destination={destination}
+                    origin={switching.origin}
+                    phase="departing"
+                  />,
+                  document.body,
+                )
+              : null
+          })()
+        : null}
       {!switching && arriving && currentWorkspace
         ? (() => {
             const source = findWorkspaceApp(arriving.sourceApp)

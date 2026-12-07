@@ -186,7 +186,7 @@ describe('route transition feedback', () => {
     const user = userEvent.setup()
     const { delayedModule } = await renderHarness()
 
-    await user.click(screen.getByRole('button', { name: 'HR/Admin navigation group' }))
+    await user.click(screen.getByRole('button', { name: 'HR module' }))
     const employeesLink = screen.getByRole('link', { name: 'Employees' })
     employeesLink.focus()
     await user.keyboard('{Enter}')
@@ -230,7 +230,7 @@ describe('route transition feedback', () => {
 
     await user.click(screen.getByRole('button', { name: 'Open navigation menu' }))
     const drawer = screen.getByRole('dialog', { name: 'Workspace navigation' })
-    await user.click(within(drawer).getByRole('button', { name: 'HR/Admin navigation group' }))
+    await user.click(within(drawer).getByRole('button', { name: 'HR module' }))
     await user.click(within(drawer).getByRole('link', { name: 'Employees' }))
 
     expect(
@@ -251,23 +251,17 @@ describe('route transition feedback', () => {
     const { delayedModule, history, router } = await renderHarness()
     const shellHeader = screen.getByRole('banner', { name: 'Workspace header' })
     const shellSidebar = screen.getByRole('complementary')
-    const hrAdminGroup = screen.getByRole('button', { name: 'HR/Admin navigation group' })
-
     await user.click(screen.getByRole('link', { name: 'Open employees from this page' }))
     const transition = await screen.findByRole('status', { name: 'Loading destination page' })
     expect(transition).toBeInTheDocument()
     expect(screen.getByRole('banner', { name: 'Workspace header' })).toBe(shellHeader)
     expect(screen.getByRole('complementary')).toBe(shellSidebar)
-    expect(hrAdminGroup).toHaveAttribute('aria-expanded', 'false')
-    expect(hrAdminGroup).toHaveClass('border-primary/15')
     expect(transition.firstElementChild?.firstElementChild).toHaveClass('min-h-16', 'py-3')
 
     await act(async () => {
       delayedModule.resolve({ default: () => <h1>Employee directory</h1> })
     })
     expect(await screen.findByRole('heading', { name: 'Employee directory' })).toBeInTheDocument()
-    expect(hrAdminGroup).toHaveAttribute('aria-expanded', 'true')
-
     await act(async () => {
       history.back()
     })
@@ -282,7 +276,7 @@ describe('route transition feedback', () => {
     const user = userEvent.setup()
     const { router } = await renderHarness()
 
-    await user.click(screen.getByRole('button', { name: 'HR/Admin navigation group' }))
+    await user.click(screen.getByRole('button', { name: 'HR module' }))
     await user.click(screen.getByRole('link', { name: 'Employees' }))
     expect(
       await screen.findByRole('status', { name: 'Loading destination page' }),
@@ -293,7 +287,7 @@ describe('route transition feedback', () => {
     })
 
     expect(await screen.findByRole('heading', { name: 'Workspace overview' })).toBeInTheDocument()
-    expect(screen.getByRole('link', { name: 'Overview' })).toHaveAttribute('aria-current', 'page')
+    expect(router.state.location.pathname).toBe('/dashboard')
     expect(
       screen.queryByRole('status', { name: 'Loading destination page' }),
     ).not.toBeInTheDocument()
@@ -303,7 +297,7 @@ describe('route transition feedback', () => {
     const user = userEvent.setup()
     const { delayedModule } = await renderHarness()
 
-    await user.click(screen.getByRole('button', { name: 'HR/Admin navigation group' }))
+    await user.click(screen.getByRole('button', { name: 'HR module' }))
     await user.click(screen.getByRole('link', { name: 'Employees' }))
     expect(
       await screen.findByRole('status', { name: 'Loading destination page' }),
@@ -321,9 +315,9 @@ describe('route transition feedback', () => {
 
   it('moves the pending selection through a guard redirect and clears it after resolution', async () => {
     const user = userEvent.setup()
-    const { guardGate } = await renderHarness({ redirectEmployees: true })
+    const { guardGate, router } = await renderHarness({ redirectEmployees: true })
 
-    await user.click(screen.getByRole('button', { name: 'HR/Admin navigation group' }))
+    await user.click(screen.getByRole('button', { name: 'HR module' }))
     await user.click(screen.getByRole('link', { name: 'Employees' }))
     expect(
       await screen.findByRole('status', { name: 'Loading destination page' }),
@@ -338,14 +332,14 @@ describe('route transition feedback', () => {
     expect(
       screen.queryByRole('status', { name: 'Loading destination page' }),
     ).not.toBeInTheDocument()
-    expect(screen.getByRole('link', { name: 'Overview' })).toHaveAttribute('aria-current', 'page')
+    expect(router.state.location.pathname).toBe('/dashboard')
   })
 
   it('clears transition feedback after a permission denial redirects to no access', async () => {
     const user = userEvent.setup()
     await renderHarness({ denyEmployees: true })
 
-    await user.click(screen.getByRole('button', { name: 'HR/Admin navigation group' }))
+    await user.click(screen.getByRole('button', { name: 'HR module' }))
     await user.click(screen.getByRole('link', { name: 'Employees' }))
 
     expect(await screen.findByRole('heading', { name: 'Access denied' })).toBeInTheDocument()

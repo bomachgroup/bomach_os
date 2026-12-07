@@ -4,7 +4,7 @@
 
 **Sidebar hierarchy refined on 2026-12-03.** The shell home shows Favorites when destinations are pinned, My Work, and module choices. Company, HR, Operations, and Marketing open their own full navigation views. Services and Finance appear as disabled “Coming soon” choices only. Marketing's eight navigation subgroups are retained inside its module view. Earlier six-area and Revenue-to-Marketing sidebar descriptions below are superseded by this hierarchy.
 
-This slice registers the 27 Marketing destinations as permission-filtered routes and displays Coming Soon placeholders. No Marketing page bodies have been ported. Automated checks and browser-review limits are recorded in [qa-findings.md](../testing/qa-findings.md).
+The integrated shell currently shows 26 permission-filtered Marketing destinations. CRM Pipeline, the unified Command centre, Targets & progress, Revenue forecast, and Analytics & reports have React page bodies; remaining destinations are still being ported. The former Revenue command URL remains a hidden compatibility alias to Command centre, not a second sidebar destination. Automated checks and browser-review limits are recorded in [qa-findings.md](../testing/qa-findings.md).
 
 ## Current integration baseline
 
@@ -17,7 +17,7 @@ The Flutter route inventory remains the route and permission reference for Marke
 - Bomach OS owns one persistent authenticated application shell and one TanStack Router instance.
 - One global application header remains present across desktop, tablet, and mobile layouts; the sidebar is dedicated to page navigation.
 - Marketing destinations become normal routes under their existing `/marketing/...` paths. Direct links, notification links, query state, and browser Back/Forward continue to work.
-- Marketing is a first-level module in the Bomach OS sidebar. Its 27 destinations remain permission-filtered and organized into eight subgroups. Selecting Marketing switches only the sidebar into its module view; opening a destination keeps the Bomach OS shell, header, navigation, search, and global notification experience in place.
+- Marketing is a first-level module in the Bomach OS sidebar. Its 26 visible destinations are permission-filtered and organized into eight subgroups. Selecting Marketing switches only the sidebar into its module view; opening a destination keeps the Bomach OS shell, header, navigation, search, and global notification experience in place.
 - OS-to-Marketing navigation uses in-app routing. Marketing is not presented as a workspace to switch to, and it has no workspace transition overlay.
 - Marketing's frontend moves into the OS React repository under `src/modules/marketing`. Marketing-specific business rules, endpoint contracts, query definitions, and page components remain within that feature boundary; its API calls use the existing Bomach OS backend through the shared typed client.
 - The host owns the single authentication/session bootstrap, route registration, shell navigation, global feedback, and route-level permission gates. Marketing does not get a separate auth provider, API origin, or backend. The shared backend remains authoritative for permissions and business rules.
@@ -39,7 +39,7 @@ Before implementing any Marketing page or workflow, add its query freshness, act
 
 - Keep one global header visible at every viewport. The header contains Bomach identity, the responsive navigation control, search, notifications, and account utilities. The sidebar contains route navigation only; there is no external product switcher in this shell slice.
 - At widths below 1100px, the navigation opens as a focus-managed overlay drawer. This includes the agreed 700–1099px range. At 1100px and above, keep the sidebar persistent at 300px expanded or 72px collapsed, with an explicit toggle and no hover expansion.
-- Add Marketing as a first-level module choice with the complete set of 27 permitted sidebar destinations, organized by their current page responsibilities in the eight groups below. Do not register or expose the seven hard-disabled routes.
+- Keep the 26 visible Marketing destinations in their eight groups. Do not expose the seven hard-disabled routes. The hidden lead-detail route remains contextual, and `/marketing/revenue-command` redirects to `/marketing/dashboard` for old links.
 - Preserve `/marketing/...` route paths. `/marketing` redirects to `/marketing/dashboard`; notification and post-login destinations use internal OS navigation. Keep the marketing detail route needed by notification links hidden from the sidebar.
 - Show protected Coming Soon placeholders for these destinations until each Marketing page is reviewed and ported. Keep Services separately deployed under `/services` and Finance pages outside this integration. Their disabled home-sidebar choices must not navigate.
 - Keep Bomach identity and semantic tokens. Cloudflare is a navigation continuity reference, not a visual copy target. Do not add a permanent page footer.
@@ -58,7 +58,7 @@ Use these eight subgroups inside the Marketing module view, based on the actual 
 | -------------------------- | ----------------------------------------------------------------------------------- |
 | **Overview & performance** | Command centre, Targets & progress, Revenue forecast, Analytics & reports           |
 | **Leads & pipeline**       | Lead 360 journal, Lead control tower, CRM pipeline, Register new lead               |
-| **Revenue execution**      | Revenue command, Daily execution, 13-week turnaround                                |
+| **Revenue execution**      | Daily execution, 13-week turnaround                                                 |
 | **Campaigns & content**    | Campaigns, Content calendar, Media library, Content revenue studio, Email marketing |
 | **Partners & placements**  | Partners & media, Media placements, Realtor network, Partner work portal            |
 | **Customer operations**    | Customer support, Sales & allocation handoff                                        |
@@ -69,11 +69,11 @@ The partner directory includes realtor/influencer and billboard/radio-TV work; t
 
 ## Data lifecycle for the shell slice
 
-Marketing placeholders have no feature API requests or query cache. Their access uses the existing authenticated-session query and backend permissions. This slice adds no polling, page-level revalidation, mutation invalidation, or stale-data presentation. Global notifications retain their existing query lifecycle. Define freshness and invalidation for each page when that route is planned for implementation.
+The remaining Marketing placeholders have no feature API requests or query cache. Their access uses the existing authenticated-session query and backend permissions. The five implemented page areas define their own query freshness, invalidation, and stale-data behavior in [data-freshness.md](data-freshness.md) and the implementation plan. Global notifications retain their existing query lifecycle.
 
 ## Next slice
 
-Choose the first Marketing page to port after reviewing its current route, source widgets, permissions, API contract, and loading/empty/error/success states. Add that page's query freshness and mutation invalidation plan before implementation.
+Continue porting Marketing page by page after reviewing each route's source widgets, permissions, API contract, and loading/empty/error/success states. Add each page's query freshness and mutation invalidation plan before implementation.
 
 ## Related guidance
 

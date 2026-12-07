@@ -104,12 +104,12 @@ describe('auth navigation', () => {
 
   it('registers sidebar destinations and exposes the Company and HR dashboards first', () => {
     const sidebar = PROTECTED_DESTINATIONS.filter((destination) => destination.inSidebar)
-    expect(sidebar).toHaveLength(77)
+    expect(sidebar).toHaveLength(76)
     expect(sidebar.filter((destination) => destination.group === 'Dashboard')).toHaveLength(11)
     expect(sidebar.filter((destination) => destination.group === 'Company')).toHaveLength(15)
     expect(sidebar.filter((destination) => destination.group === 'HR/Admin')).toHaveLength(16)
     expect(sidebar.filter((destination) => destination.group === 'Marketing & Sales')).toHaveLength(
-      27,
+      26,
     )
     expect(NAVIGATION_SECTIONS).toEqual([
       'Workspace',

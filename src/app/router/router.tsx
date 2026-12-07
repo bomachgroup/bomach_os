@@ -40,6 +40,22 @@ import {
   validateWorkReportsSearch,
 } from '@/modules/work-reports/work-reports.search'
 import { validateMyTargetsSearch } from '@/modules/targets/targets.search'
+import { MarketingPipelinePage } from '@/modules/marketing/routes/pipeline-page'
+import { MarketingLeadDetailPage } from '@/modules/marketing/routes/lead-detail-page'
+import { MarketingCommandCenterPage } from '@/modules/marketing/routes/command-center-page'
+import { MarketingTargetsProgressPage } from '@/modules/marketing/routes/targets-progress-page'
+import { MarketingRevenueForecastPage } from '@/modules/marketing/routes/revenue-forecast-page'
+import { MarketingAnalyticsReportsPage } from '@/modules/marketing/routes/analytics-reports-page'
+import { validateMarketingCommandCenterSearch } from '@/modules/marketing/features/overview/overview.search'
+import {
+  validateLeadDetailSearch,
+  validateMarketingPipelineSearch,
+} from '@/modules/marketing/features/pipeline/pipeline.search'
+import {
+  validateMarketingAnalyticsSearch,
+  validateMarketingForecastSearch,
+  validateMarketingTargetsSearch,
+} from '@/modules/marketing/features/performance/performance.search'
 import { validateMyLeavesSearch } from '@/modules/leaves/leaves.search'
 import { validateRecruitmentSearch } from '@/modules/hr/recruitment.search'
 import { validateHRLeaveRequestsSearch } from '@/modules/hr/leave-requests.search'
@@ -1677,6 +1693,13 @@ const personalSiteReportEditRoute = createRoute({
 const protectedDestinationRoutes = PROTECTED_DESTINATIONS.filter(
   ({ path }) =>
     path !== '/marketing' &&
+    path !== '/marketing/pipeline' &&
+    path !== '/marketing/leads-detail' &&
+    path !== '/marketing/dashboard' &&
+    path !== '/marketing/revenue-command' &&
+    path !== '/marketing/okrs' &&
+    path !== '/marketing/forecast' &&
+    path !== '/marketing/analytics' &&
     path !== '/dashboard/my-profile' &&
     path !== '/operations' &&
     path !== '/works/projects' &&
@@ -1746,6 +1769,95 @@ const protectedDestinationRoutes = PROTECTED_DESTINATIONS.filter(
     }) as AnyRoute,
 )
 
+const marketingPipelineDestination = PROTECTED_DESTINATIONS.find(
+  (destination) => destination.path === '/marketing/pipeline',
+)!
+const marketingPipelineRoute = createRoute({
+  getParentRoute: () => protectedLayoutRoute,
+  path: '/marketing/pipeline',
+  validateSearch: validateMarketingPipelineSearch,
+  beforeLoad: async ({ context, location }) => {
+    await requireProtectedDestination(context, location, marketingPipelineDestination)
+  },
+  component: MarketingPipelinePage,
+})
+
+const marketingLeadDetailDestination = PROTECTED_DESTINATIONS.find(
+  (destination) => destination.path === '/marketing/leads-detail',
+)!
+const marketingLeadDetailRoute = createRoute({
+  getParentRoute: () => protectedLayoutRoute,
+  path: '/marketing/leads-detail',
+  validateSearch: validateLeadDetailSearch,
+  beforeLoad: async ({ context, location }) => {
+    await requireProtectedDestination(context, location, marketingLeadDetailDestination)
+  },
+  component: MarketingLeadDetailPage,
+})
+
+const marketingCommandCenterDestination = PROTECTED_DESTINATIONS.find(
+  (destination) => destination.path === '/marketing/dashboard',
+)!
+const marketingCommandCenterRoute = createRoute({
+  getParentRoute: () => protectedLayoutRoute,
+  path: '/marketing/dashboard',
+  validateSearch: validateMarketingCommandCenterSearch,
+  beforeLoad: async ({ context, location }) => {
+    await requireProtectedDestination(context, location, marketingCommandCenterDestination)
+  },
+  component: MarketingCommandCenterPage,
+})
+
+const marketingTargetsDestination = PROTECTED_DESTINATIONS.find(
+  (destination) => destination.path === '/marketing/okrs',
+)!
+const marketingTargetsRoute = createRoute({
+  getParentRoute: () => protectedLayoutRoute,
+  path: '/marketing/okrs',
+  validateSearch: validateMarketingTargetsSearch,
+  beforeLoad: async ({ context, location }) => {
+    await requireProtectedDestination(context, location, marketingTargetsDestination)
+  },
+  component: MarketingTargetsProgressPage,
+})
+
+const marketingForecastDestination = PROTECTED_DESTINATIONS.find(
+  (destination) => destination.path === '/marketing/forecast',
+)!
+const marketingForecastRoute = createRoute({
+  getParentRoute: () => protectedLayoutRoute,
+  path: '/marketing/forecast',
+  validateSearch: validateMarketingForecastSearch,
+  beforeLoad: async ({ context, location }) => {
+    await requireProtectedDestination(context, location, marketingForecastDestination)
+  },
+  component: MarketingRevenueForecastPage,
+})
+
+const marketingAnalyticsDestination = PROTECTED_DESTINATIONS.find(
+  (destination) => destination.path === '/marketing/analytics',
+)!
+const marketingAnalyticsRoute = createRoute({
+  getParentRoute: () => protectedLayoutRoute,
+  path: '/marketing/analytics',
+  validateSearch: validateMarketingAnalyticsSearch,
+  beforeLoad: async ({ context, location }) => {
+    await requireProtectedDestination(context, location, marketingAnalyticsDestination)
+  },
+  component: MarketingAnalyticsReportsPage,
+})
+
+// Revenue command was a separate route with transient, component-local tabs and
+// no shareable URL state. Keep old links working while removing the duplicate nav item.
+const marketingRevenueCommandAliasRoute = createRoute({
+  getParentRoute: () => protectedLayoutRoute,
+  path: '/marketing/revenue-command',
+  beforeLoad: () => {
+    throw redirect({ to: '/marketing/dashboard', replace: true })
+  },
+  component: () => null,
+})
+
 const marketingRootDestination = PROTECTED_DESTINATIONS.find(
   (destination) => destination.path === '/marketing',
 )!
@@ -1780,6 +1892,13 @@ const routeTree = rootRoute.addChildren([
   protectedLayoutRoute.addChildren([
     noAccessRoute,
     marketingRootRoute,
+    marketingPipelineRoute,
+    marketingLeadDetailRoute,
+    marketingCommandCenterRoute,
+    marketingTargetsRoute,
+    marketingForecastRoute,
+    marketingAnalyticsRoute,
+    marketingRevenueCommandAliasRoute,
     myTasksRoute,
     myLoansRoute,
     myPayRoute,

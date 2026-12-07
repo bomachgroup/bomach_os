@@ -73,6 +73,24 @@ export function presentError(
 
   if (error.status === 0 || error.code === 'NETWORK_ERROR') return networkError(context)
 
+  if (error.code === 'INVALID_RESPONSE') {
+    const title =
+      context === 'page-load'
+        ? 'Unable to load this page'
+        : context === 'collection-load'
+          ? 'This list could not load'
+          : context === 'section-load'
+            ? 'This section could not load'
+            : 'Unexpected server response'
+
+    return {
+      title,
+      message: 'The server returned an unreadable response. Please try again.',
+      placement: placementFor(context),
+      retryable: true,
+    }
+  }
+
   if (context === 'login') {
     if (error.status === 401 || error.status === 400) {
       return {

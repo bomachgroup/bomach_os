@@ -88,4 +88,29 @@ describe('shared cookie API client', () => {
     expect(window.sessionStorage.getItem(SESSION_EXPIRED_NOTICE_KEY)).toBe('1')
     window.removeEventListener(SESSION_EXPIRED_EVENT, expiredHandler)
   })
+
+  it('preserves throttling status and server guidance for error presentation', async () => {
+    fetchMock.mockResolvedValue(jsonResponse({ detail: 'Please wait before retrying.' }, 429))
+
+    await expect(apiClient.get('/resource')).rejects.toMatchObject({
+      status: 429,
+      message: 'Please wait before retrying.',
+    })
+  })
+
+  it('converts malformed JSON responses into a typed invalid-response error', async () => {
+    fetchMock.mockResolvedValue(
+      new Response('{', {
+        status: 200,
+        headers: { 'Content-Type': 'application/json' },
+      }),
+    )
+
+    await expect(apiClient.get('/resource')).rejects.toMatchObject({
+      name: 'ApiError',
+      status: 200,
+      code: 'INVALID_RESPONSE',
+      message: 'The server returned an unreadable response.',
+    })
+  })
 })

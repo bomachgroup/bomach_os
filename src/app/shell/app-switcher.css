@@ -477,7 +477,6 @@
   }
 }
 
-
 /* Workspace handoff: open from the switcher and carry the source into the destination. */
 .workspace-switch-menu {
   transform-origin: var(--workspace-menu-origin, top right);
