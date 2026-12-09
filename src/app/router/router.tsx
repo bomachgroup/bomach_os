@@ -42,20 +42,47 @@ import {
 import { validateMyTargetsSearch } from '@/modules/targets/targets.search'
 import { MarketingPipelinePage } from '@/modules/marketing/routes/pipeline-page'
 import { MarketingLeadDetailPage } from '@/modules/marketing/routes/lead-detail-page'
+import { MarketingLeadJournalPage } from '@/modules/marketing/routes/lead-journal-page'
+import { MarketingLeadControlPage } from '@/modules/marketing/routes/lead-control-page'
+import { MarketingNewLeadPage } from '@/modules/marketing/routes/new-lead-page'
 import { MarketingCommandCenterPage } from '@/modules/marketing/routes/command-center-page'
 import { MarketingTargetsProgressPage } from '@/modules/marketing/routes/targets-progress-page'
 import { MarketingRevenueForecastPage } from '@/modules/marketing/routes/revenue-forecast-page'
 import { MarketingAnalyticsReportsPage } from '@/modules/marketing/routes/analytics-reports-page'
+import { MarketingDailyExecutionPage } from '@/modules/marketing/routes/daily-execution-page'
+import { MarketingTurnaroundPage } from '@/modules/marketing/routes/turnaround-page'
+import { MarketingCampaignsPage } from '@/modules/marketing/routes/campaigns-page'
+import { MarketingCampaignWorkspacePage } from '@/modules/marketing/routes/campaign-workspace-page'
+import { MarketingContentCalendarPage } from '@/modules/marketing/routes/content-calendar-page'
+import { MarketingMediaLibraryPage } from '@/modules/marketing/routes/media-library-page'
+import { MarketingContentStudioPage } from '@/modules/marketing/routes/content-studio-page'
+import { MarketingEmailPage } from '@/modules/marketing/routes/email-marketing-page'
 import { validateMarketingCommandCenterSearch } from '@/modules/marketing/features/overview/overview.search'
+import { validateMarketingPipelineSearch } from '@/modules/marketing/features/pipeline/pipeline.search'
+import { validateLeadDetailSearch } from '@/modules/marketing/features/leads/lead-navigation'
 import {
-  validateLeadDetailSearch,
-  validateMarketingPipelineSearch,
-} from '@/modules/marketing/features/pipeline/pipeline.search'
+  validateLeadControlSearch,
+  validateLeadJournalSearch,
+} from '@/modules/marketing/features/leads/leads.search'
 import {
   validateMarketingAnalyticsSearch,
   validateMarketingForecastSearch,
   validateMarketingTargetsSearch,
 } from '@/modules/marketing/features/performance/performance.search'
+import {
+  validateDailyExecutionSearch,
+  validateTurnaroundSearch,
+} from '@/modules/marketing/features/revenue-execution/revenue-execution.search'
+import {
+  validateCampaignsSearch,
+  validateCampaignWorkspaceSearch,
+} from '@/modules/marketing/features/campaigns/campaigns.search'
+import {
+  validateMarketingCalendarSearch,
+  validateMarketingContentSearch,
+  validateMarketingEmailSearch,
+  validateMarketingMediaSearch,
+} from '@/modules/marketing/features/content/content.search'
 import { validateMyLeavesSearch } from '@/modules/leaves/leaves.search'
 import { validateRecruitmentSearch } from '@/modules/hr/recruitment.search'
 import { validateHRLeaveRequestsSearch } from '@/modules/hr/leave-requests.search'
@@ -192,6 +219,22 @@ const PartnerTwoFactorPage = lazyRouteComponent(
 const PartnerPortalPage = lazyRouteComponent(
   () => import('@/modules/partners/routes/partner-portal-page'),
   'PartnerPortalPage',
+)
+const MarketingPartnerPortfolioPage = lazyRouteComponent(
+  () => import('@/modules/marketing/routes/partner-placement-pages'),
+  'MarketingPartnerPortfolioPage',
+)
+const MarketingMediaRegisterPage = lazyRouteComponent(
+  () => import('@/modules/marketing/routes/partner-placement-pages'),
+  'MarketingMediaRegisterPage',
+)
+const MarketingRealtorNetworkPage = lazyRouteComponent(
+  () => import('@/modules/marketing/routes/partner-placement-pages'),
+  'MarketingRealtorNetworkPage',
+)
+const MarketingPartnerWorkPortalPage = lazyRouteComponent(
+  () => import('@/modules/marketing/routes/partner-placement-pages'),
+  'MarketingPartnerWorkPortalPage',
 )
 const PartnerDeskPage = lazyRouteComponent(
   () => import('@/modules/partners/routes/partner-desk-page'),
@@ -1694,12 +1737,27 @@ const protectedDestinationRoutes = PROTECTED_DESTINATIONS.filter(
   ({ path }) =>
     path !== '/marketing' &&
     path !== '/marketing/pipeline' &&
+    path !== '/marketing/daily-execution' &&
+    path !== '/marketing/turnaround' &&
+    path !== '/marketing/lead-journal' &&
+    path !== '/marketing/lead-control' &&
+    path !== '/marketing/new-lead' &&
     path !== '/marketing/leads-detail' &&
     path !== '/marketing/dashboard' &&
     path !== '/marketing/revenue-command' &&
     path !== '/marketing/okrs' &&
     path !== '/marketing/forecast' &&
     path !== '/marketing/analytics' &&
+    path !== '/marketing/campaigns' &&
+    path !== '/marketing/campaigns/$campaignId' &&
+    path !== '/marketing/calendar' &&
+    path !== '/marketing/media' &&
+    path !== '/marketing/content-studio' &&
+    path !== '/marketing/email-center' &&
+    path !== '/marketing/partners' &&
+    path !== '/marketing/media-register' &&
+    path !== '/marketing/realtor-portal' &&
+    path !== '/marketing/partner-portal' &&
     path !== '/dashboard/my-profile' &&
     path !== '/operations' &&
     path !== '/works/projects' &&
@@ -1782,6 +1840,44 @@ const marketingPipelineRoute = createRoute({
   component: MarketingPipelinePage,
 })
 
+const marketingLeadJournalDestination = PROTECTED_DESTINATIONS.find(
+  (destination) => destination.path === '/marketing/lead-journal',
+)!
+const marketingLeadJournalRoute = createRoute({
+  getParentRoute: () => protectedLayoutRoute,
+  path: '/marketing/lead-journal',
+  validateSearch: validateLeadJournalSearch,
+  beforeLoad: async ({ context, location }) => {
+    await requireProtectedDestination(context, location, marketingLeadJournalDestination)
+  },
+  component: MarketingLeadJournalPage,
+})
+
+const marketingLeadControlDestination = PROTECTED_DESTINATIONS.find(
+  (destination) => destination.path === '/marketing/lead-control',
+)!
+const marketingLeadControlRoute = createRoute({
+  getParentRoute: () => protectedLayoutRoute,
+  path: '/marketing/lead-control',
+  validateSearch: validateLeadControlSearch,
+  beforeLoad: async ({ context, location }) => {
+    await requireProtectedDestination(context, location, marketingLeadControlDestination)
+  },
+  component: MarketingLeadControlPage,
+})
+
+const marketingNewLeadDestination = PROTECTED_DESTINATIONS.find(
+  (destination) => destination.path === '/marketing/new-lead',
+)!
+const marketingNewLeadRoute = createRoute({
+  getParentRoute: () => protectedLayoutRoute,
+  path: '/marketing/new-lead',
+  beforeLoad: async ({ context, location }) => {
+    await requireProtectedDestination(context, location, marketingNewLeadDestination)
+  },
+  component: MarketingNewLeadPage,
+})
+
 const marketingLeadDetailDestination = PROTECTED_DESTINATIONS.find(
   (destination) => destination.path === '/marketing/leads-detail',
 )!
@@ -1847,6 +1943,155 @@ const marketingAnalyticsRoute = createRoute({
   component: MarketingAnalyticsReportsPage,
 })
 
+const marketingDailyExecutionDestination = PROTECTED_DESTINATIONS.find(
+  (destination) => destination.path === '/marketing/daily-execution',
+)!
+const marketingDailyExecutionRoute = createRoute({
+  getParentRoute: () => protectedLayoutRoute,
+  path: '/marketing/daily-execution',
+  validateSearch: validateDailyExecutionSearch,
+  beforeLoad: async ({ context, location }) => {
+    await requireProtectedDestination(context, location, marketingDailyExecutionDestination)
+  },
+  component: MarketingDailyExecutionPage,
+})
+
+const marketingTurnaroundDestination = PROTECTED_DESTINATIONS.find(
+  (destination) => destination.path === '/marketing/turnaround',
+)!
+const marketingTurnaroundRoute = createRoute({
+  getParentRoute: () => protectedLayoutRoute,
+  path: '/marketing/turnaround',
+  validateSearch: validateTurnaroundSearch,
+  beforeLoad: async ({ context, location }) => {
+    await requireProtectedDestination(context, location, marketingTurnaroundDestination)
+  },
+  component: MarketingTurnaroundPage,
+})
+
+const marketingCampaignsDestination = PROTECTED_DESTINATIONS.find(
+  (destination) => destination.path === '/marketing/campaigns',
+)!
+const marketingCampaignsRoute = createRoute({
+  getParentRoute: () => protectedLayoutRoute,
+  path: '/marketing/campaigns',
+  validateSearch: validateCampaignsSearch,
+  beforeLoad: async ({ context, location }) => {
+    await requireProtectedDestination(context, location, marketingCampaignsDestination)
+  },
+  component: MarketingCampaignsPage,
+})
+
+const marketingCampaignWorkspaceRoute = createRoute({
+  getParentRoute: () => protectedLayoutRoute,
+  path: '/marketing/campaigns/$campaignId',
+  validateSearch: validateCampaignWorkspaceSearch,
+  beforeLoad: async ({ context, location }) => {
+    await requirePermission(context, location, 'marketing_campaigns', 'view')
+  },
+  component: MarketingCampaignWorkspacePage,
+})
+
+const marketingCalendarDestination = PROTECTED_DESTINATIONS.find(
+  (destination) => destination.path === '/marketing/calendar',
+)!
+const marketingCalendarRoute = createRoute({
+  getParentRoute: () => protectedLayoutRoute,
+  path: '/marketing/calendar',
+  validateSearch: validateMarketingCalendarSearch,
+  beforeLoad: async ({ context, location }) => {
+    await requireProtectedDestination(context, location, marketingCalendarDestination)
+  },
+  component: MarketingContentCalendarPage,
+})
+
+const marketingMediaDestination = PROTECTED_DESTINATIONS.find(
+  (destination) => destination.path === '/marketing/media',
+)!
+const marketingMediaRoute = createRoute({
+  getParentRoute: () => protectedLayoutRoute,
+  path: '/marketing/media',
+  validateSearch: validateMarketingMediaSearch,
+  beforeLoad: async ({ context, location }) => {
+    await requireProtectedDestination(context, location, marketingMediaDestination)
+  },
+  component: MarketingMediaLibraryPage,
+})
+
+const marketingContentStudioDestination = PROTECTED_DESTINATIONS.find(
+  (destination) => destination.path === '/marketing/content-studio',
+)!
+const marketingContentStudioRoute = createRoute({
+  getParentRoute: () => protectedLayoutRoute,
+  path: '/marketing/content-studio',
+  validateSearch: validateMarketingContentSearch,
+  beforeLoad: async ({ context, location }) => {
+    await requireProtectedDestination(context, location, marketingContentStudioDestination)
+  },
+  component: MarketingContentStudioPage,
+})
+
+const marketingEmailDestination = PROTECTED_DESTINATIONS.find(
+  (destination) => destination.path === '/marketing/email-center',
+)!
+const marketingEmailRoute = createRoute({
+  getParentRoute: () => protectedLayoutRoute,
+  path: '/marketing/email-center',
+  validateSearch: validateMarketingEmailSearch,
+  beforeLoad: async ({ context, location }) => {
+    await requireProtectedDestination(context, location, marketingEmailDestination)
+  },
+  component: MarketingEmailPage,
+})
+
+const marketingPartnerPortfolioDestination = PROTECTED_DESTINATIONS.find(
+  (destination) => destination.path === '/marketing/partners',
+)!
+const marketingPartnerPortfolioRoute = createRoute({
+  getParentRoute: () => protectedLayoutRoute,
+  path: '/marketing/partners',
+  beforeLoad: async ({ context, location }) => {
+    await requireProtectedDestination(context, location, marketingPartnerPortfolioDestination)
+  },
+  component: MarketingPartnerPortfolioPage,
+})
+
+const marketingMediaRegisterDestination = PROTECTED_DESTINATIONS.find(
+  (destination) => destination.path === '/marketing/media-register',
+)!
+const marketingMediaRegisterRoute = createRoute({
+  getParentRoute: () => protectedLayoutRoute,
+  path: '/marketing/media-register',
+  beforeLoad: async ({ context, location }) => {
+    await requireProtectedDestination(context, location, marketingMediaRegisterDestination)
+  },
+  component: MarketingMediaRegisterPage,
+})
+
+const marketingRealtorNetworkDestination = PROTECTED_DESTINATIONS.find(
+  (destination) => destination.path === '/marketing/realtor-portal',
+)!
+const marketingRealtorNetworkRoute = createRoute({
+  getParentRoute: () => protectedLayoutRoute,
+  path: '/marketing/realtor-portal',
+  beforeLoad: async ({ context, location }) => {
+    await requireProtectedDestination(context, location, marketingRealtorNetworkDestination)
+  },
+  component: MarketingRealtorNetworkPage,
+})
+
+const marketingPartnerWorkPortalDestination = PROTECTED_DESTINATIONS.find(
+  (destination) => destination.path === '/marketing/partner-portal',
+)!
+const marketingPartnerWorkPortalRoute = createRoute({
+  getParentRoute: () => protectedLayoutRoute,
+  path: '/marketing/partner-portal',
+  beforeLoad: async ({ context, location }) => {
+    await requireProtectedDestination(context, location, marketingPartnerWorkPortalDestination)
+  },
+  component: MarketingPartnerWorkPortalPage,
+})
+
 // Revenue command was a separate route with transient, component-local tabs and
 // no shareable URL state. Keep old links working while removing the duplicate nav item.
 const marketingRevenueCommandAliasRoute = createRoute({
@@ -1893,11 +2138,26 @@ const routeTree = rootRoute.addChildren([
     noAccessRoute,
     marketingRootRoute,
     marketingPipelineRoute,
+    marketingLeadJournalRoute,
+    marketingLeadControlRoute,
+    marketingNewLeadRoute,
     marketingLeadDetailRoute,
     marketingCommandCenterRoute,
     marketingTargetsRoute,
     marketingForecastRoute,
     marketingAnalyticsRoute,
+    marketingDailyExecutionRoute,
+    marketingTurnaroundRoute,
+    marketingCampaignsRoute,
+    marketingCampaignWorkspaceRoute,
+    marketingCalendarRoute,
+    marketingMediaRoute,
+    marketingContentStudioRoute,
+    marketingEmailRoute,
+    marketingPartnerPortfolioRoute,
+    marketingMediaRegisterRoute,
+    marketingRealtorNetworkRoute,
+    marketingPartnerWorkPortalRoute,
     marketingRevenueCommandAliasRoute,
     myTasksRoute,
     myLoansRoute,
