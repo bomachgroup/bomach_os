@@ -18,6 +18,7 @@ import { CONTROL_SIZE_CLASSES } from '@/shared/ui/control-sizing'
 export type DropdownSelectOption = {
   value: string
   label: string
+  compactLabel?: string
   description?: string
   icon?: ReactNode
   iconClassName?: string
@@ -446,7 +447,7 @@ export function DropdownSelect({
           id={valueId}
           className={cn('min-w-0 flex-1 truncate', !selectedOption && 'text-text-muted')}
         >
-          {selectedOption?.label ?? placeholder}
+          {selectedOption?.compactLabel ?? selectedOption?.label ?? placeholder}
         </span>
         <ChevronDown
           className={cn(

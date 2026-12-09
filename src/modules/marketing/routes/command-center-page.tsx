@@ -43,6 +43,7 @@ import {
   type MarketingCommandCenterPeriod,
   type MarketingCommandCenterSearch,
 } from '../features/overview/overview.search'
+import { createLeadReturnContext } from '../features/leads/lead-navigation'
 import { MarketingMetricCard } from '../shared/marketing-metric-card'
 
 const SCORECARD_ACTIONS = ['view_own', 'view'] as const
@@ -368,7 +369,15 @@ function PriorityPanel({
   )
 }
 
-function SpeedToLeadPanel({ userId, canViewLead }: { userId: number; canViewLead: boolean }) {
+function SpeedToLeadPanel({
+  userId,
+  canViewLead,
+  returnTo,
+}: {
+  userId: number
+  canViewLead: boolean
+  returnTo: string
+}) {
   const queue = useQuery({ ...marketingOverviewQueries.speedToLead(userId) })
   return (
     <DashboardPanel
@@ -455,7 +464,10 @@ function SpeedToLeadPanel({ userId, canViewLead }: { userId: number; canViewLead
                       {canViewLead ? (
                         <Link
                           to="/marketing/leads-detail"
-                          search={{ id: String(lead.lead_id) }}
+                          search={{
+                            id: String(lead.lead_id),
+                            returnTo,
+                          }}
                           className="bg-surface-muted/60 hover:bg-nav-area-marketing-soft focus-visible:shadow-focus-ring focus-visible:ring-nav-area-marketing rounded-control block border border-transparent p-3 transition-colors outline-none focus-visible:ring-2"
                         >
                           {content}
@@ -715,7 +727,7 @@ function displaySummaryError(error: unknown): string {
 }
 
 export function MarketingCommandCenterPage() {
-  const navigate = useNavigate({ from: '/_protected/marketing/dashboard' })
+  const navigate = useNavigate({ from: '/marketing/dashboard' })
   const search = useSearch({
     from: '/_protected/marketing/dashboard',
   }) as MarketingCommandCenterSearch
@@ -766,6 +778,7 @@ export function MarketingCommandCenterPage() {
       title="Command centre"
       subtitle="Revenue health, pipeline signals, and today’s execution in one view."
       leading={<ChartNoAxesCombined className="size-5" aria-hidden="true" />}
+      actionsInline
       toolbar={
         canViewRevenue ? (
           <div className="space-y-2">
@@ -875,7 +888,11 @@ export function MarketingCommandCenterPage() {
                         if (variables) actionMutation.mutate(variables)
                       }}
                     />
-                    <SpeedToLeadPanel userId={userId} canViewLead={canViewLead} />
+                    <SpeedToLeadPanel
+                      userId={userId}
+                      canViewLead={canViewLead}
+                      returnTo={createLeadReturnContext('/marketing/dashboard', search)}
+                    />
                   </div>
                   <div className="desktop:grid-cols-2 grid min-w-0 gap-4">
                     <FunnelPanel data={commandCenter.data} />

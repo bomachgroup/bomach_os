@@ -783,6 +783,7 @@ export function MarketingAnalyticsReportsPage() {
       title="Analytics & reports"
       subtitle="Review lead, campaign, content, revenue, and team performance for a selected period."
       leading={<FileBarChart2 className="text-nav-area-marketing size-5" aria-hidden="true" />}
+      actionsInline
     >
       <div className="space-y-5">
         {!session && sessionQuery.isError ? (

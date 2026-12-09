@@ -56,6 +56,22 @@ describe('DatePickerField', () => {
     expect(screen.queryByRole('dialog', { name: 'Choose a date' })).not.toBeInTheDocument()
   })
 
+  it('closes with Escape and restores focus to the date field', async () => {
+    const user = userEvent.setup()
+    const { trigger } = renderPicker()
+
+    await user.click(trigger)
+    const calendar = screen.getByRole('dialog', { name: 'Choose a date' })
+    await waitFor(() =>
+      expect(screen.getByRole('button', { name: 'Wednesday, April 15, 2026' })).toHaveFocus(),
+    )
+    await user.keyboard('{Escape}')
+
+    expect(screen.queryByRole('dialog', { name: 'Choose a date' })).not.toBeInTheDocument()
+    await waitFor(() => expect(trigger).toHaveFocus())
+    expect(calendar).not.toBeInTheDocument()
+  })
+
   it('disables dates outside the supplied range', async () => {
     const user = userEvent.setup()
     const { trigger } = renderPicker({ min: '2026-04-15', max: '2026-04-16' })
@@ -73,12 +89,18 @@ describe('DatePickerField', () => {
     await user.click(trigger)
 
     const monthPicker = screen.getByRole('combobox', { name: 'Month' })
+    expect(monthPicker).toHaveTextContent(
+      new Intl.DateTimeFormat(undefined, { month: 'short' }).format(new Date(2024, 3, 1)),
+    )
     await user.click(monthPicker)
     const monthMenu = screen.getByRole('listbox', { name: 'Month' })
     expect(monthMenu).toHaveStyle({ width: '160px' })
     expect(screen.getByRole('option', { name: 'September' })).toBeInTheDocument()
     await user.click(screen.getByRole('option', { name: 'September' }))
     expect(screen.getByRole('grid', { name: 'September 2026' })).toBeInTheDocument()
+    expect(monthPicker).toHaveTextContent(
+      new Intl.DateTimeFormat(undefined, { month: 'short' }).format(new Date(2024, 8, 1)),
+    )
 
     const yearPicker = screen.getByRole('combobox', { name: 'Year' })
     expect(yearPicker.parentElement).toHaveClass('w-20')

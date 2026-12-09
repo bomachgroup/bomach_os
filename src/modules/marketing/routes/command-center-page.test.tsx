@@ -18,8 +18,9 @@ import {
   monthlyPerformanceScorecardsApi,
   type MonthlyPerformanceScorecard,
 } from '@/modules/hr/monthly-performance-scorecards.api'
+import { marketingLeadsApi } from '../features/leads/leads.api'
 import { marketingPipelineApi, type LeadDetailDto } from '../features/pipeline/pipeline.api'
-import { validateLeadDetailSearch } from '../features/pipeline/pipeline.search'
+import { validateLeadDetailSearch } from '../features/leads/lead-navigation'
 import {
   marketingOverviewApi,
   type RevenueCommandCenterDto,
@@ -31,6 +32,24 @@ import { MarketingLeadDetailPage } from './lead-detail-page'
 const now = new Date()
 const currentYear = now.getFullYear()
 const currentMonth = now.getMonth() + 1
+const needsDialogShim = typeof HTMLDialogElement.prototype.showModal !== 'function'
+
+function installDialogShim() {
+  if (!needsDialogShim) return
+  Object.defineProperty(HTMLDialogElement.prototype, 'showModal', {
+    configurable: true,
+    value(this: HTMLDialogElement) {
+      this.setAttribute('open', '')
+    },
+  })
+  Object.defineProperty(HTMLDialogElement.prototype, 'close', {
+    configurable: true,
+    value(this: HTMLDialogElement) {
+      this.removeAttribute('open')
+      this.dispatchEvent(new Event('close'))
+    },
+  })
+}
 
 function session(permissions: Record<string, string[]>): AuthenticatedSession {
   return {
@@ -284,6 +303,7 @@ function renderPage(permissions: Record<string, string[]>) {
 describe('Marketing Command centre', () => {
   beforeEach(() => {
     vi.restoreAllMocks()
+    installDialogShim()
     vi.spyOn(marketingOverviewApi, 'commandCenter').mockResolvedValue(commandCenter)
     vi.spyOn(marketingOverviewApi, 'speedToLeadQueue').mockResolvedValue([])
     vi.spyOn(marketingOverviewApi, 'activityScorecard').mockResolvedValue([
@@ -299,6 +319,7 @@ describe('Marketing Command centre', () => {
     vi.spyOn(marketingOverviewApi, 'reopenAction').mockResolvedValue({})
     vi.spyOn(monthlyPerformanceScorecardsApi, 'mine').mockResolvedValue(scorecard)
     vi.spyOn(marketingPipelineApi, 'detail').mockResolvedValue(leadDetail)
+    vi.spyOn(marketingLeadsApi, 'createActivity').mockResolvedValue({})
   })
 
   afterEach(() => {
@@ -445,7 +466,7 @@ describe('Marketing Command centre', () => {
     expect(queryClient.getQueryCache().getAll().length).toBeGreaterThan(0)
   })
 
-  it('opens a queued lead through the protected detail route and returns to the pipeline', async () => {
+  it('opens a queued lead through the protected detail route and returns to the command centre', async () => {
     const user = userEvent.setup()
     vi.mocked(marketingOverviewApi.speedToLeadQueue).mockResolvedValue([queuedLead])
     renderPage({ revenue_execution: ['view'], leads: ['view'] })
@@ -456,7 +477,80 @@ describe('Marketing Command centre', () => {
       await screen.findByRole('heading', { level: 1, name: 'Synthetic queue lead' }),
     ).toBeInTheDocument()
     expect(marketingPipelineApi.detail).toHaveBeenCalledWith(42, expect.anything())
-    await user.click(screen.getByRole('button', { name: /Back to pipeline/ }))
-    expect(await screen.findByRole('heading', { name: 'Pipeline route' })).toBeInTheDocument()
+    await user.click(screen.getByRole('link', { name: /Back to Command centre/ }))
+    expect(await screen.findByRole('heading', { name: 'Command centre' })).toBeInTheDocument()
+  })
+
+  it('records a touchpoint through the activity dialog and validates a required note', async () => {
+    const user = userEvent.setup()
+    vi.mocked(marketingOverviewApi.speedToLeadQueue).mockResolvedValue([queuedLead])
+    const { queryClient } = renderPage({
+      revenue_execution: ['view'],
+      leads: ['view', 'create'],
+    })
+
+    await user.click(await screen.findByRole('link', { name: /Synthetic queue lead/ }))
+    const openButton = await screen.findByRole('button', { name: 'Record activity' })
+    const activityRegion = screen.getByRole('region', { name: 'Activity timeline' })
+    expect(activityRegion).toContainElement(openButton)
+    expect(openButton).toHaveAttribute('aria-label', 'Record activity')
+    expect(within(openButton).getByText('Record')).toHaveClass(
+      'hidden min-[361px]:inline min-[480px]:hidden',
+    )
+    expect(within(openButton).getByText('Record activity')).toHaveClass('hidden min-[480px]:inline')
+    await user.click(openButton)
+
+    const dialog = screen.getByRole('dialog', { name: 'Record a touchpoint' })
+    await user.click(within(dialog).getByRole('button', { name: 'Record activity' }))
+    expect(
+      await within(dialog).findByText('Enter a note about this interaction.'),
+    ).toBeInTheDocument()
+    expect(document.activeElement).toBe(
+      within(dialog).getByRole('textbox', { name: 'Activity note' }),
+    )
+
+    await user.type(
+      within(dialog).getByRole('textbox', { name: 'Activity note' }),
+      'Called and agreed next steps.',
+    )
+    await user.click(within(dialog).getByRole('button', { name: 'Record activity' }))
+
+    await waitFor(() =>
+      expect(marketingLeadsApi.createActivity).toHaveBeenCalledWith(42, {
+        activity_type: 'internal_note',
+        outcome: '',
+        note: 'Called and agreed next steps.',
+        next_action: '',
+        next_follow_up_at: null,
+      }),
+    )
+    await waitFor(() =>
+      expect(screen.queryByRole('dialog', { name: 'Record a touchpoint' })).not.toBeInTheDocument(),
+    )
+    expect(await screen.findByText('Activity recorded')).toBeInTheDocument()
+    expect(queryClient.getQueryCache().getAll().length).toBeGreaterThan(0)
+  })
+
+  it('keeps the activity dialog and draft open after a server rejection', async () => {
+    const user = userEvent.setup()
+    vi.mocked(marketingOverviewApi.speedToLeadQueue).mockResolvedValue([queuedLead])
+    vi.mocked(marketingLeadsApi.createActivity).mockRejectedValueOnce(new Error('Try again later.'))
+    renderPage({
+      revenue_execution: ['view'],
+      leads: ['view', 'create'],
+    })
+
+    await user.click(await screen.findByRole('link', { name: /Synthetic queue lead/ }))
+    await user.click(await screen.findByRole('button', { name: 'Record activity' }))
+    const dialog = screen.getByRole('dialog', { name: 'Record a touchpoint' })
+    const note = within(dialog).getByRole('textbox', { name: 'Activity note' })
+    await user.type(note, 'Keep this draft after a rejected save.')
+    await user.click(within(dialog).getByRole('button', { name: 'Record activity' }))
+
+    expect(await within(dialog).findByRole('alert')).toHaveTextContent(
+      'Your details are still here.',
+    )
+    expect(note).toHaveValue('Keep this draft after a rejected save.')
+    expect(screen.getByRole('dialog', { name: 'Record a touchpoint' })).toBeInTheDocument()
   })
 })

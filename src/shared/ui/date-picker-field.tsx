@@ -39,6 +39,9 @@ const weekdayNames = Array.from({ length: 7 }, (_, index) =>
 const monthOptions: DropdownSelectOption[] = Array.from({ length: 12 }, (_, index) => ({
   value: String(index),
   label: new Intl.DateTimeFormat(undefined, { month: 'long' }).format(new Date(2024, index, 1)),
+  compactLabel: new Intl.DateTimeFormat(undefined, { month: 'short' }).format(
+    new Date(2024, index, 1),
+  ),
 }))
 
 type PopoverPosition = {
@@ -403,12 +406,12 @@ export function DatePickerField({
 
   const calendar = (
     <div className="min-w-0">
-      <div className="flex items-center gap-2">
+      <div className="flex items-center gap-1">
         <button
           type="button"
           aria-label="Previous month"
           onClick={() => shiftMonth(-1)}
-          className="focus-visible:shadow-focus-ring rounded-control hover:bg-surface-muted phone:size-10 flex size-8 shrink-0 items-center justify-center focus-visible:outline-none"
+          className="focus-visible:shadow-focus-ring rounded-control hover:bg-surface-muted phone:size-10 flex size-8 shrink-0 items-center justify-center focus-visible:outline-none max-[359px]:size-7"
         >
           <ChevronLeft className="size-4" aria-hidden="true" />
         </button>
@@ -433,7 +436,7 @@ export function DatePickerField({
           type="button"
           aria-label="Next month"
           onClick={() => shiftMonth(1)}
-          className="focus-visible:shadow-focus-ring rounded-control hover:bg-surface-muted phone:size-10 flex size-8 shrink-0 items-center justify-center focus-visible:outline-none"
+          className="focus-visible:shadow-focus-ring rounded-control hover:bg-surface-muted phone:size-10 flex size-8 shrink-0 items-center justify-center focus-visible:outline-none max-[359px]:size-7"
         >
           <ChevronRight className="size-4" aria-hidden="true" />
         </button>

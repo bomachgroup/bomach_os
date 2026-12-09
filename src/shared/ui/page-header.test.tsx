@@ -2,7 +2,7 @@ import { render, screen } from '@testing-library/react'
 import { describe, expect, it } from 'vitest'
 
 import { PageBackLinkContent, pageBackLinkClassName } from './page-back-link'
-import { PageHeader } from './page-header'
+import { PageHeader, ResponsivePageActionLabel } from './page-header'
 
 describe('PageHeader nested-page navigation', () => {
   it('shows an arrow-only back button before the title and removes the route icon', () => {
@@ -55,5 +55,19 @@ describe('PageHeader nested-page navigation', () => {
     expect(heading.parentElement).toHaveClass('flex-1')
     expect(screen.getByRole('button', { name: 'New record' })).toBeInTheDocument()
     expect(heading.parentElement?.parentElement).toHaveClass('items-center')
+  })
+
+  it('renders the shared full and compact action labels as accessible-icon companions', () => {
+    render(
+      <button type="button" aria-label="Create content">
+        <svg aria-hidden="true" />
+        <ResponsivePageActionLabel full="New content" compact="New" />
+      </button>,
+    )
+
+    const action = screen.getByRole('button', { name: 'Create content' })
+    expect(action).toBeInTheDocument()
+    expect(screen.getByText('New content')).toHaveClass('max-[480px]:hidden')
+    expect(screen.getByText('New')).toHaveClass('hidden', 'min-[361px]:max-[480px]:inline')
   })
 })

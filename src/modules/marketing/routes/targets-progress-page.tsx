@@ -20,6 +20,7 @@ import { DropdownSelect } from '@/shared/ui/dropdown-select'
 import { EmptyState, ErrorState, Skeleton } from '@/shared/ui/feedback-states'
 import { FormControl, TextInput } from '@/shared/ui/form-control'
 import { PageLayout } from '@/shared/ui/page-layout'
+import { ResponsivePageActionLabel } from '@/shared/ui/page-header'
 import { ProgressBar } from '@/shared/ui/progress-bar'
 import { StatusChip, type StatusTone } from '@/shared/ui/status-chip'
 
@@ -371,23 +372,23 @@ export function MarketingTargetsProgressPage() {
       title="Targets & progress"
       subtitle="Set company revenue objectives and track the key results that move them forward."
       leading={<Target className="text-nav-area-marketing size-5" aria-hidden="true" />}
+      actionsInline
       actions={
         canCreate ? (
           <Button
             aria-label="Create objective"
             size="sm"
+            className="max-[480px]:text-caption max-[480px]:min-h-9 max-[480px]:px-3 max-[361px]:size-9 max-[361px]:px-0"
             onClick={() => {
               setSuccessMessage('')
               setObjectiveDialog({ mode: 'create' })
             }}
             leadingIcon={<Plus className="size-4" aria-hidden="true" />}
           >
-            <span className="hidden min-[361px]:inline min-[480px]:hidden">Create</span>
-            <span className="hidden min-[480px]:inline">Create objective</span>
+            <ResponsivePageActionLabel full="Create objective" compact="Create" />
           </Button>
         ) : undefined
       }
-      actionsInline
     >
       <div className="space-y-5">
         {!session && sessionQuery.isError ? (

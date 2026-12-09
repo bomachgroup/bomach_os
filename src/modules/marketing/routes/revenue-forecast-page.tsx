@@ -21,6 +21,7 @@ import { DropdownSelect } from '@/shared/ui/dropdown-select'
 import { EmptyState, ErrorState, Skeleton } from '@/shared/ui/feedback-states'
 import { FormControl } from '@/shared/ui/form-control'
 import { PageLayout } from '@/shared/ui/page-layout'
+import { ResponsivePageActionLabel } from '@/shared/ui/page-header'
 import { ProgressBar } from '@/shared/ui/progress-bar'
 
 import {
@@ -184,10 +185,10 @@ export function MarketingRevenueForecastPage() {
             onClick={() => void exportCsv()}
             isLoading={isExporting}
             aria-label="Export forecast as CSV"
+            className="max-[480px]:text-caption max-[480px]:min-h-9 max-[480px]:px-3 max-[361px]:size-9 max-[361px]:px-0"
             leadingIcon={<ArrowDownToLine className="size-4" aria-hidden="true" />}
           >
-            <span className="max-[479px]:hidden">Export CSV</span>
-            <span className="sr-only min-[480px]:hidden">Export forecast as CSV</span>
+            <ResponsivePageActionLabel full="Export CSV" compact="Export" />
           </Button>
         ) : undefined
       }

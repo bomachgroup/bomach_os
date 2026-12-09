@@ -2,7 +2,7 @@ import { render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { describe, expect, it, vi } from 'vitest'
 
-import { CreationFlowStepper } from './creation-flow'
+import { CreationFlowActions, CreationFlowStepper } from './creation-flow'
 import { FormSection } from './form-section'
 
 const steps = [
@@ -46,6 +46,22 @@ describe('creation flow primitives', () => {
       'border-border-subtle',
       'rounded-surface',
       'p-4',
+    )
+  })
+
+  it('allows wizard actions to wrap within narrow dialog footers', () => {
+    render(
+      <CreationFlowActions>
+        <button type="button">Back</button>
+        <button type="button">Cancel</button>
+        <button type="button">Create campaign</button>
+      </CreationFlowActions>,
+    )
+
+    expect(screen.getByRole('button', { name: 'Create campaign' }).parentElement).toHaveClass(
+      'max-[479px]:ml-0',
+      'max-[479px]:w-full',
+      'max-[479px]:shrink',
     )
   })
 })

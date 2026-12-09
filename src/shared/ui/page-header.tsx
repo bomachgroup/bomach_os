@@ -33,6 +33,24 @@ export interface PageHeaderProps {
   className?: string
 }
 
+/**
+ * Responsive visible label for a single page-header action. Pair with a complete
+ * aria-label on its button or link: the full label shows from 480px, the compact
+ * label from 361px through 479px, and the action icon remains at 360px and below.
+ */
+export function ResponsivePageActionLabel({ full, compact }: { full: string; compact: string }) {
+  return (
+    <>
+      <span aria-hidden="true" className="max-[480px]:hidden">
+        {full}
+      </span>
+      <span aria-hidden="true" className="hidden min-[361px]:max-[480px]:inline">
+        {compact}
+      </span>
+    </>
+  )
+}
+
 function getPageIcon(title: string): ReactNode {
   const normalizedTitle = title.toLocaleLowerCase()
 
