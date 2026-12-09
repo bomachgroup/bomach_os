@@ -915,14 +915,14 @@ export function PartnerDeskPage() {
                 {invitationQuery.data?.items.map((invitation) => (
                   <article
                     key={invitation.id}
-                    className="border-border-subtle bg-surface desktop:grid-cols-[minmax(0,1fr)_auto] desktop:items-center grid min-w-0 gap-4 rounded-2xl border p-4 sm:p-5"
+                    className="border-border-subtle bg-surface hover:border-primary/25 shadow-elevation-sm hover:shadow-elevation-md min-w-0 space-y-4 rounded-2xl border p-4 transition-[border-color,box-shadow] sm:p-5"
                   >
                     <div className="flex min-w-0 items-start gap-3 sm:gap-4">
-                      <span className="bg-danger-subtle text-danger-foreground flex size-11 shrink-0 items-center justify-center rounded-2xl">
+                      <span className="bg-primary-subtle text-primary flex size-11 shrink-0 items-center justify-center rounded-2xl sm:size-12">
                         <Mail className="size-5" aria-hidden="true" />
                       </span>
                       <div className="min-w-0 flex-1">
-                        <div className="flex min-w-0 flex-wrap items-center gap-2">
+                        <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
                           <h2 className="text-label text-text-primary min-w-0 font-semibold break-words">
                             {invitation.partner_name || invitation.email}
                           </h2>
@@ -935,28 +935,28 @@ export function PartnerDeskPage() {
                         <p className="text-body-sm text-text-secondary mt-1 break-all">
                           {invitation.email}
                         </p>
-                        <dl className="text-caption text-text-secondary phone:grid-cols-2 desktop:grid-cols-3 mt-3 grid min-w-0 grid-cols-1 gap-2">
-                          <div className="min-w-0">
+                        <dl className="text-caption text-text-secondary mt-3 grid min-w-0 grid-cols-1 gap-2 sm:grid-cols-3">
+                          <div className="bg-surface-muted rounded-control min-w-0 p-3">
                             <dt className="text-text-muted">Partner role</dt>
-                            <dd className="mt-0.5 break-words">
+                            <dd className="text-text-primary mt-1 font-medium break-words">
                               {(invitation.partner_role && roleLabels[invitation.partner_role]) ||
                                 'Partner'}
                             </dd>
                           </div>
-                          <div className="min-w-0">
+                          <div className="bg-surface-muted rounded-control min-w-0 p-3">
                             <dt className="text-text-muted">Invitation expires</dt>
-                            <dd className="mt-0.5 break-words">
+                            <dd className="text-text-primary mt-1 font-medium break-words">
                               {formatInvitationDate(invitation.expires_at)}
                             </dd>
                           </div>
-                          <div className="min-w-0">
+                          <div className="bg-surface-muted rounded-control min-w-0 p-3">
                             <dt className="text-text-muted">Last email</dt>
-                            <dd className="mt-0.5 break-words">
+                            <dd className="text-text-primary mt-1 font-medium break-words">
                               {formatInvitationDate(invitation.last_sent_at)}
                             </dd>
                           </div>
                         </dl>
-                        <div className="mt-3 flex flex-wrap items-center gap-2">
+                        <div className="bg-surface-muted rounded-control mt-3 flex min-w-0 flex-wrap items-center gap-2 p-3">
                           <span className="text-caption text-text-muted">Email delivery</span>
                           <StatusChip
                             label={deliveryLabel(invitation)}
@@ -965,7 +965,7 @@ export function PartnerDeskPage() {
                           />
                         </div>
                         {invitation.delivery_status === 'failed' && invitation.delivery_error ? (
-                          <div className="border-danger/20 bg-danger-subtle/40 text-danger-foreground mt-3 flex min-w-0 items-start gap-2 rounded-xl border p-3">
+                          <div className="border-danger/20 bg-danger-subtle/40 text-danger-foreground rounded-control mt-3 flex min-w-0 items-start gap-2 border p-3">
                             <CircleAlert className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
                             <p className="text-caption min-w-0 break-words">
                               {invitation.delivery_error}
@@ -977,7 +977,7 @@ export function PartnerDeskPage() {
                     {canInvite &&
                     !invitation.setup_completed_at &&
                     invitation.status !== 'accepted' ? (
-                      <div className="border-border-subtle desktop:justify-end desktop:border-t-0 desktop:pt-0 flex min-w-0 flex-wrap gap-2 border-t pt-3">
+                      <div className="border-border-subtle flex min-w-0 flex-wrap justify-end gap-2 border-t pt-3">
                         <Button
                           size="sm"
                           variant="outline"
@@ -1003,9 +1003,11 @@ export function PartnerDeskPage() {
                         ) : null}
                       </div>
                     ) : invitation.setup_completed_at || invitation.status === 'accepted' ? (
-                      <span className="text-caption text-success-foreground inline-flex items-center gap-1.5 font-semibold">
-                        <BadgeCheck className="size-4" /> Account set up
-                      </span>
+                      <div className="border-border-subtle flex items-center justify-end border-t pt-3">
+                        <span className="text-caption text-success-foreground inline-flex items-center gap-1.5 font-semibold">
+                          <BadgeCheck className="size-4" /> Account set up
+                        </span>
+                      </div>
                     ) : null}
                   </article>
                 ))}

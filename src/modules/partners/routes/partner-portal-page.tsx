@@ -26,6 +26,7 @@ import {
   PartnerMessageComposer,
   PartnerMessageTimeline,
 } from '@/modules/partners/components/partner-message-ui'
+import { PartnerMarketingWork } from '@/modules/partners/components/partner-marketing-work'
 import {
   partnerPortalApi,
   partnerQueryKeys,
@@ -843,6 +844,7 @@ export function PartnerPortalPage() {
           {routeSearch.tab === 'work' ? (
             isRealtor ? (
               <div className="space-y-5">
+                <PartnerMarketingWork partnerId={profile.id} />
                 <Card className="overflow-hidden p-0">
                   <SectionHeading
                     title="Referred leads"
@@ -858,14 +860,17 @@ export function PartnerPortalPage() {
                 />
               </div>
             ) : (
-              <Card className="overflow-hidden p-0">
-                <SectionHeading
-                  title="Assigned professional work"
-                  description="Work items shared with your partner account."
-                  count={jobs.length}
-                />
-                <JobList items={jobs} pending={jobsQuery.isPending} error={jobsQuery.error} />
-              </Card>
+              <div className="space-y-5">
+                <PartnerMarketingWork partnerId={profile.id} />
+                <Card className="overflow-hidden p-0">
+                  <SectionHeading
+                    title="Assigned professional work"
+                    description="Work items shared with your partner account."
+                    count={jobs.length}
+                  />
+                  <JobList items={jobs} pending={jobsQuery.isPending} error={jobsQuery.error} />
+                </Card>
+              </div>
             )
           ) : null}
 
