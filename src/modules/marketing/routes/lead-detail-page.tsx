@@ -1,30 +1,53 @@
-import { useState } from 'react'
+import { useState, type FormEvent } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { useNavigate, useSearch } from '@tanstack/react-router'
-import { ArrowLeft, CalendarClock, Mail, MapPin, Phone, ShieldAlert, UserRound } from 'lucide-react'
+import { Link, useSearch } from '@tanstack/react-router'
+import {
+  CalendarClock,
+  Mail,
+  MapPin,
+  MessageSquarePlus,
+  Phone,
+  ShieldAlert,
+  UserRound,
+} from 'lucide-react'
 
 import { authSessionQueryOptions, hasPermission } from '@/shared/auth/session'
+import { presentError } from '@/shared/errors'
 import { useToast } from '@/shared/feedback/use-toast'
 import { Alert } from '@/shared/ui/alert'
 import { Button } from '@/shared/ui/button'
 import { Card } from '@/shared/ui/card'
+import { Dialog } from '@/shared/ui/dialog'
 import { DropdownSelect } from '@/shared/ui/dropdown-select'
 import { EmptyState, ErrorState, Skeleton } from '@/shared/ui/feedback-states'
 import { FormControl, TextArea, TextInput } from '@/shared/ui/form-control'
+import { FormSection } from '@/shared/ui/form-section'
+import { DatePickerField } from '@/shared/ui/date-picker-field'
+import { TimePickerField } from '@/shared/ui/time-picker-field'
 import { PageLayout } from '@/shared/ui/page-layout'
+import { PageBackLinkContent, pageBackLinkClassName } from '@/shared/ui/page-back-link'
 import { StatusChip, type StatusTone } from '@/shared/ui/status-chip'
 import { marketingOverviewQueryKeys } from '../features/overview/overview.queries'
 import {
   LEAD_STAGES,
   marketingPipelineApi,
-  type LeadActivityInput,
   type LeadStage,
 } from '../features/pipeline/pipeline.api'
+import { marketingPipelineQueryKeys } from '../features/pipeline/pipeline.queries'
 import {
-  marketingPipelineQueryKeys,
-  marketingPipelineQueries,
-} from '../features/pipeline/pipeline.queries'
-import { type LeadDetailSearch } from '../features/pipeline/pipeline.search'
+  resolveLeadReturnContext,
+  type LeadDetailSearch,
+  type LeadReturnTarget,
+} from '../features/leads/lead-navigation'
+import {
+  LEAD_ACTIVITY_OUTCOMES,
+  LEAD_ACTIVITY_TYPES,
+  marketingLeadsApi,
+  type LeadActivityInput,
+  type LeadActivityOutcome,
+  type LeadActivityType,
+} from '../features/leads/leads.api'
+import { marketingLeadsQueryKeys, marketingLeadsQueries } from '../features/leads/leads.queries'
 
 const stageLabels: Record<LeadStage, string> = {
   new: 'New',
@@ -34,30 +57,11 @@ const stageLabels: Record<LeadStage, string> = {
   negotiation: 'Negotiation',
   won: 'Won',
   lost: 'Lost',
+  dormant: 'Dormant',
 }
 
-const activityTypes = [
-  { value: 'phone_call', label: 'Phone call' },
-  { value: 'whatsapp', label: 'WhatsApp' },
-  { value: 'email', label: 'Email' },
-  { value: 'meeting', label: 'Meeting' },
-  { value: 'site_inspection', label: 'Site inspection' },
-  { value: 'proposal_sent', label: 'Proposal sent' },
-  { value: 'payment_update', label: 'Payment update' },
-  { value: 'internal_note', label: 'Internal note' },
-]
-
-const activityOutcomes = [
-  { value: '', label: 'No outcome recorded' },
-  { value: 'connected', label: 'Connected' },
-  { value: 'no_answer', label: 'No answer' },
-  { value: 'interested', label: 'Interested' },
-  { value: 'needs_follow_up', label: 'Needs follow-up' },
-  { value: 'inspection_booked', label: 'Inspection booked' },
-  { value: 'proposal_requested', label: 'Proposal requested' },
-  { value: 'payment_discussion', label: 'Payment discussion' },
-  { value: 'not_interested', label: 'Not interested' },
-]
+const activityTypes = [...LEAD_ACTIVITY_TYPES]
+const activityOutcomes = [...LEAD_ACTIVITY_OUTCOMES]
 
 function money(value: string | number): string {
   const amount = Number(value)
@@ -80,6 +84,12 @@ function fullDate(value: string | null): string {
       }).format(date)
 }
 
+function toIsoDateTime(date: string, time: string): string | null {
+  if (!date || !time) return null
+  const value = new Date(`${date}T${time}`)
+  return Number.isNaN(value.getTime()) ? null : value.toISOString()
+}
+
 function toneForPriority(priority: string): StatusTone {
   if (priority.toLowerCase() === 'hot') return 'danger'
   if (priority.toLowerCase() === 'warm') return 'warning'
@@ -97,6 +107,36 @@ function Info({ label, value }: { label: string; value: string }) {
   )
 }
 
+function LeadBackLink({ target }: { target: LeadReturnTarget }) {
+  const content = <PageBackLinkContent>{target.label}</PageBackLinkContent>
+  switch (target.path) {
+    case '/marketing/lead-journal':
+      return (
+        <Link to={target.path} search={target.search} className={pageBackLinkClassName}>
+          {content}
+        </Link>
+      )
+    case '/marketing/lead-control':
+      return (
+        <Link to={target.path} search={target.search} className={pageBackLinkClassName}>
+          {content}
+        </Link>
+      )
+    case '/marketing/dashboard':
+      return (
+        <Link to={target.path} search={target.search} className={pageBackLinkClassName}>
+          {content}
+        </Link>
+      )
+    case '/marketing/pipeline':
+      return (
+        <Link to={target.path} search={target.search} className={pageBackLinkClassName}>
+          {content}
+        </Link>
+      )
+  }
+}
+
 function ActivityForm({
   leadId,
   userId,
@@ -108,21 +148,29 @@ function ActivityForm({
 }) {
   const client = useQueryClient()
   const toast = useToast()
-  const [activityType, setActivityType] = useState('internal_note')
-  const [outcome, setOutcome] = useState('')
+  const [activityType, setActivityType] = useState<LeadActivityType>('internal_note')
+  const [outcome, setOutcome] = useState<LeadActivityOutcome | ''>('')
   const [note, setNote] = useState('')
   const [nextAction, setNextAction] = useState('')
   const [followUp, setFollowUp] = useState('')
+  const [followUpDate, setFollowUpDate] = useState('')
   const [formError, setFormError] = useState('')
+  const [noteError, setNoteError] = useState('')
+  const [followUpError, setFollowUpError] = useState('')
+  const [dialogOpen, setDialogOpen] = useState(false)
   const save = useMutation({
-    mutationFn: (input: LeadActivityInput) => marketingPipelineApi.createActivity(leadId, input),
+    mutationFn: (input: LeadActivityInput) => marketingLeadsApi.createActivity(leadId, input),
     onSuccess: async () => {
       await Promise.all([
         client.invalidateQueries({
-          queryKey: marketingPipelineQueryKeys.detail(userId, employeeId, leadId),
+          queryKey: marketingLeadsQueryKeys.detail(userId, employeeId, leadId),
         }),
+        client.invalidateQueries({ queryKey: marketingLeadsQueryKeys.lists(userId, employeeId) }),
         client.invalidateQueries({
           queryKey: marketingPipelineQueryKeys.lists(userId, employeeId),
+        }),
+        client.invalidateQueries({
+          queryKey: marketingPipelineQueryKeys.details(userId, employeeId),
         }),
         client.invalidateQueries({
           queryKey: marketingOverviewQueryKeys.user(userId),
@@ -132,99 +180,169 @@ function ActivityForm({
       setNote('')
       setNextAction('')
       setFollowUp('')
+      setFollowUpDate('')
       setFormError('')
+      setNoteError('')
+      setFollowUpError('')
+      setDialogOpen(false)
       toast.showToast({
         title: 'Activity recorded',
         description: 'The lead timeline has been updated.',
         tone: 'success',
       })
     },
-    onError: (error) => {
-      setFormError(
-        error instanceof Error ? error.message : 'The activity could not be recorded. Try again.',
-      )
-    },
+    onError: (error) => setFormError(presentError(error, 'form-submit').message),
   })
 
+  function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    setFormError('')
+    setNoteError('')
+    setFollowUpError('')
+    if (!note.trim()) {
+      setNoteError('Enter a note about this interaction.')
+      document.getElementById('lead-activity-note')?.focus()
+      return
+    }
+    if (Boolean(followUpDate) !== Boolean(followUp)) {
+      setFollowUpError('Choose both a date and time, or leave both blank.')
+      document.getElementById(followUpDate ? 'lead-follow-up-time' : 'lead-follow-up-date')?.focus()
+      return
+    }
+    void save.mutate({
+      activity_type: activityType,
+      outcome,
+      note: note.trim(),
+      next_action: nextAction.trim(),
+      next_follow_up_at: toIsoDateTime(followUpDate, followUp),
+    })
+  }
+
   return (
-    <Card className="space-y-4">
-      <div>
-        <p className="text-overline text-nav-area-marketing font-semibold">Lead activity</p>
-        <h2 className="text-h2 text-text-primary mt-1 font-semibold">Record a touchpoint</h2>
-        <p className="text-body-sm text-text-secondary mt-1">
-          Keep follow-up context with the lead timeline.
-        </p>
-      </div>
-      <div className="tablet:grid-cols-2 grid gap-4">
-        <DropdownSelect
-          label="Activity type"
-          value={activityType}
-          options={activityTypes}
-          onChange={setActivityType}
-        />
-        <DropdownSelect
-          label="Outcome"
-          value={outcome}
-          options={activityOutcomes}
-          onChange={setOutcome}
-        />
-      </div>
-      <FormControl id="lead-activity-note" label="Activity note" required>
-        <TextArea
-          value={note}
-          maxLength={2000}
-          rows={3}
-          placeholder="What happened and what should the team know?"
-          onChange={(event) => setNote(event.target.value)}
-        />
-      </FormControl>
-      <div className="tablet:grid-cols-2 grid gap-4">
-        <FormControl id="lead-next-action" label="Next action">
-          <TextInput
-            value={nextAction}
-            maxLength={255}
-            placeholder="Optional next step"
-            onChange={(event) => setNextAction(event.target.value)}
-          />
-        </FormControl>
-        <FormControl id="lead-follow-up" label="Next follow-up">
-          <TextInput
-            type="datetime-local"
-            value={followUp}
-            onChange={(event) => setFollowUp(event.target.value)}
-          />
-        </FormControl>
-      </div>
-      {formError ? (
-        <Alert tone="danger" role="alert" title="Activity was not recorded">
-          {formError}
-        </Alert>
-      ) : null}
-      <div className="flex justify-end">
-        <Button
-          disabled={save.isPending || !note.trim()}
-          onClick={() => {
-            if (!note.trim()) return
-            setFormError('')
-            void save.mutate({
-              activity_type: activityType,
-              outcome,
-              note: note.trim(),
-              next_action: nextAction.trim(),
-              next_follow_up_at: followUp ? new Date(followUp).toISOString() : null,
-            })
-          }}
-        >
-          {save.isPending ? 'Recording…' : 'Record activity'}
-        </Button>
-      </div>
-    </Card>
+    <>
+      <Button
+        aria-label="Record activity"
+        size="sm"
+        leadingIcon={<MessageSquarePlus className="size-4" aria-hidden="true" />}
+        onClick={() => {
+          setFormError('')
+          setNoteError('')
+          setFollowUpError('')
+          setDialogOpen(true)
+        }}
+      >
+        <span className="hidden min-[361px]:inline min-[480px]:hidden">Record</span>
+        <span className="hidden min-[480px]:inline">Record activity</span>
+      </Button>
+      <Dialog
+        open={dialogOpen}
+        onOpenChange={(open) => {
+          if (!save.isPending) setDialogOpen(open)
+        }}
+        title="Record a touchpoint"
+        description="Add an interaction and its next step to this lead’s timeline."
+        size="lg"
+        fitContent
+        compactOnMobile
+        dismissDisabled={save.isPending}
+        closeOnBackdrop={false}
+        closeLabel="Close activity form"
+        footer={
+          <>
+            <Button
+              variant="outline"
+              disabled={save.isPending}
+              onClick={() => setDialogOpen(false)}
+            >
+              Cancel
+            </Button>
+            <Button type="submit" form="lead-activity-form" isLoading={save.isPending}>
+              {save.isPending ? 'Recording…' : 'Record activity'}
+            </Button>
+          </>
+        }
+      >
+        <form id="lead-activity-form" noValidate onSubmit={submit} className="space-y-4">
+          {formError ? (
+            <Alert tone="danger" role="alert" title="Activity was not recorded">
+              {formError} Your details are still here.
+            </Alert>
+          ) : null}
+          <FormSection className="tablet:grid-cols-2 grid gap-4">
+            <DropdownSelect
+              label="Activity type"
+              value={activityType}
+              options={activityTypes}
+              onChange={(value) => setActivityType(value as LeadActivityType)}
+            />
+            <DropdownSelect
+              label="Outcome"
+              value={outcome}
+              options={activityOutcomes}
+              onChange={(value) => setOutcome(value as LeadActivityOutcome | '')}
+            />
+            <FormControl
+              id="lead-activity-note"
+              label="Activity note"
+              required
+              error={noteError}
+              className="tablet:col-span-2"
+            >
+              <TextArea
+                value={note}
+                maxLength={2000}
+                rows={4}
+                placeholder="What happened and what should the team know?"
+                onChange={(event) => {
+                  setNote(event.target.value)
+                  if (event.target.value.trim()) setNoteError('')
+                }}
+              />
+            </FormControl>
+            <FormControl id="lead-next-action" label="Next action">
+              <TextInput
+                value={nextAction}
+                maxLength={255}
+                placeholder="Optional next step"
+                onChange={(event) => setNextAction(event.target.value)}
+              />
+            </FormControl>
+            <FormControl id="lead-follow-up-date" label="Follow-up date">
+              <DatePickerField
+                value={followUpDate}
+                onValueChange={(value) => {
+                  setFollowUpDate(value)
+                  setFollowUpError('')
+                }}
+                clearable
+              />
+            </FormControl>
+            <FormControl id="lead-follow-up-time" label="Follow-up time">
+              <TimePickerField
+                value={followUp}
+                onValueChange={(value) => {
+                  setFollowUp(value)
+                  setFollowUpError('')
+                }}
+                clearable
+              />
+            </FormControl>
+            {followUpError ? (
+              <p className="text-caption text-danger tablet:col-span-2" role="alert">
+                {followUpError}
+              </p>
+            ) : null}
+          </FormSection>
+        </form>
+      </Dialog>
+    </>
   )
 }
 
 export function MarketingLeadDetailPage() {
   const search = useSearch({ from: '/_protected/marketing/leads-detail' }) as LeadDetailSearch
-  const navigate = useNavigate({ from: '/_protected/marketing/leads-detail' })
+  const returnTarget = resolveLeadReturnContext(search.returnTo)
+  const backLink = <LeadBackLink target={returnTarget} />
   const sessionQuery = useQuery(authSessionQueryOptions())
   const session = sessionQuery.data
   const userId = session?.user.id ?? 0
@@ -236,7 +354,11 @@ export function MarketingLeadDetailPage() {
     session && hasPermission(session.permissions, 'leads', 'create'),
   )
   const leadQuery = useQuery({
-    ...marketingPipelineQueries.detail(userId, employeeId, leadId),
+    ...marketingLeadsQueries.detail(userId, employeeId, leadId),
+    enabled: canView && Number.isSafeInteger(leadId) && leadId > 0,
+  })
+  const assignmentHistoryQuery = useQuery({
+    ...marketingLeadsQueries.assignmentHistory(userId, employeeId, leadId),
     enabled: canView && Number.isSafeInteger(leadId) && leadId > 0,
   })
   const client = useQueryClient()
@@ -247,10 +369,14 @@ export function MarketingLeadDetailPage() {
     onSuccess: async () => {
       await Promise.all([
         client.invalidateQueries({
-          queryKey: marketingPipelineQueryKeys.detail(userId, employeeId, leadId),
+          queryKey: marketingLeadsQueryKeys.detail(userId, employeeId, leadId),
         }),
+        client.invalidateQueries({ queryKey: marketingLeadsQueryKeys.lists(userId, employeeId) }),
         client.invalidateQueries({
           queryKey: marketingPipelineQueryKeys.lists(userId, employeeId),
+        }),
+        client.invalidateQueries({
+          queryKey: marketingPipelineQueryKeys.details(userId, employeeId),
         }),
         client.invalidateQueries({
           queryKey: marketingOverviewQueryKeys.user(userId),
@@ -259,10 +385,7 @@ export function MarketingLeadDetailPage() {
       setStageError('')
       toast.showToast({ title: 'Lead stage updated', tone: 'success' })
     },
-    onError: (error) =>
-      setStageError(
-        error instanceof Error ? error.message : 'The lead stage could not be updated.',
-      ),
+    onError: (error) => setStageError(presentError(error, 'form-submit').message),
   })
   const lead = leadQuery.data?.lead
   const activityTimeline = leadQuery.data?.activity_timeline ?? []
@@ -272,16 +395,13 @@ export function MarketingLeadDetailPage() {
       <PageLayout
         title="Lead details"
         subtitle="The notification or link did not include a valid lead ID."
+        backLink={backLink}
+        actionsInline
       >
         <Card>
           <EmptyState
             title="Lead link is incomplete"
-            description="Return to the pipeline and open a lead from the list."
-            action={
-              <Button onClick={() => void navigate({ to: '/marketing/pipeline' })}>
-                Return to pipeline
-              </Button>
-            }
+            description={`Return to ${returnTarget.label} and open a lead from the list.`}
           />
         </Card>
       </PageLayout>
@@ -290,7 +410,12 @@ export function MarketingLeadDetailPage() {
 
   if (leadQuery.isPending) {
     return (
-      <PageLayout title="Lead details" subtitle="Loading the current lead record from the server.">
+      <PageLayout
+        title="Lead details"
+        subtitle="Loading the current lead record from the server."
+        backLink={backLink}
+        actionsInline
+      >
         <div
           className="wide:grid-cols-[minmax(0,0.8fr)_minmax(0,1.2fr)] grid gap-5"
           aria-label="Loading lead details"
@@ -315,6 +440,8 @@ export function MarketingLeadDetailPage() {
       <PageLayout
         title="Lead details"
         subtitle="The record is loaded directly from the shared Marketing backend."
+        backLink={backLink}
+        actionsInline
       >
         <Card>
           <ErrorState
@@ -326,20 +453,11 @@ export function MarketingLeadDetailPage() {
                 : 'The lead is no longer available in your access scope.'
             }
             action={
-              <div className="flex flex-wrap justify-center gap-2">
-                {leadQuery.isError ? (
-                  <Button variant="outline" onClick={() => void leadQuery.refetch()}>
-                    Try again
-                  </Button>
-                ) : null}
-                <Button
-                  variant="outline"
-                  onClick={() => void navigate({ to: '/marketing/pipeline' })}
-                >
-                  <ArrowLeft className="size-4" />
-                  Back to pipeline
+              leadQuery.isError ? (
+                <Button variant="outline" onClick={() => void leadQuery.refetch()}>
+                  Try again
                 </Button>
-              </div>
+              ) : undefined
             }
           />
         </Card>
@@ -352,17 +470,11 @@ export function MarketingLeadDetailPage() {
       title={lead.full_name}
       subtitle={`Lead ${lead.id} · ${lead.division_label} · ${lead.source_label}`}
       leading={<UserRound className="text-nav-area-marketing size-5" aria-hidden="true" />}
+      backLink={backLink}
+      actionsInline
       actions={<StatusChip label={lead.status_label} tone="primary" />}
     >
       <div className="space-y-5">
-        <Button
-          variant="ghost"
-          size="sm"
-          onClick={() => void navigate({ to: '/marketing/pipeline' })}
-        >
-          <ArrowLeft className="size-4" aria-hidden="true" />
-          Back to pipeline
-        </Button>
         {leadQuery.isError ? (
           <Alert tone="warning" role="status" title="Showing saved lead details">
             The latest refresh failed. Current details remain visible; retry when your connection is
@@ -501,76 +613,146 @@ export function MarketingLeadDetailPage() {
           </div>
           <div className="min-w-0 space-y-5">
             <Card className="space-y-4">
+              <section aria-labelledby="lead-activity-heading" className="space-y-4">
+                <div className="flex min-w-0 flex-col gap-3 min-[480px]:flex-row min-[480px]:items-center min-[480px]:justify-between">
+                  <div className="min-w-0">
+                    <p className="text-overline text-nav-area-marketing font-semibold">History</p>
+                    <h2
+                      id="lead-activity-heading"
+                      className="text-h2 text-text-primary mt-1 font-semibold"
+                    >
+                      Activity timeline
+                    </h2>
+                  </div>
+                  <div className="flex items-center justify-between gap-2 min-[480px]:shrink-0 min-[480px]:justify-end">
+                    <span className="border-border-subtle bg-surface-muted text-caption text-text-secondary rounded-pill border px-2.5 py-1">
+                      {activityTimeline.length}{' '}
+                      {activityTimeline.length === 1 ? 'record' : 'records'}
+                    </span>
+                    {canCreateActivity ? (
+                      <ActivityForm
+                        key={lead.id}
+                        leadId={lead.id}
+                        userId={userId}
+                        employeeId={employeeId}
+                      />
+                    ) : null}
+                  </div>
+                </div>
+                {activityTimeline.length ? (
+                  <ol className="divide-border-subtle divide-y">
+                    {activityTimeline.map((activity) => (
+                      <li
+                        key={activity.id}
+                        className="grid min-w-0 grid-cols-[2.25rem_minmax(0,1fr)] gap-3 py-4 first:pt-1 last:pb-1"
+                      >
+                        <span className="bg-nav-area-marketing-soft text-nav-area-marketing rounded-control mt-0.5 flex size-9 shrink-0 items-center justify-center">
+                          <CalendarClock className="size-4" aria-hidden="true" />
+                        </span>
+                        <div className="min-w-0">
+                          <div className="flex min-w-0 flex-col gap-y-1 min-[480px]:flex-row min-[480px]:items-start min-[480px]:justify-between min-[480px]:gap-x-3">
+                            <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
+                              <h3 className="text-label text-text-primary font-semibold">
+                                {activity.activity_type_display}
+                              </h3>
+                              {activity.outcome_display ? (
+                                <StatusChip dense label={activity.outcome_display} tone="neutral" />
+                              ) : null}
+                            </div>
+                            <time
+                              className="text-caption text-text-muted min-[480px]:shrink-0 min-[480px]:text-right"
+                              dateTime={activity.created_at}
+                            >
+                              {fullDate(activity.created_at)}
+                            </time>
+                          </div>
+                          <p className="text-body-sm text-text-secondary mt-2 break-words whitespace-pre-wrap">
+                            {activity.note}
+                          </p>
+                          {activity.from_status && activity.to_status ? (
+                            <p className="text-caption text-text-secondary mt-3">
+                              <span className="text-text-muted">Pipeline stage</span>{' '}
+                              {stageLabels[activity.from_status as LeadStage] ??
+                                activity.from_status}{' '}
+                              <span className="text-text-muted">→</span>{' '}
+                              {stageLabels[activity.to_status as LeadStage] ?? activity.to_status}
+                            </p>
+                          ) : null}
+                          {activity.next_action ? (
+                            <div className="border-border-subtle bg-surface-muted/60 rounded-control mt-3 border px-3 py-2">
+                              <p className="text-caption text-text-muted">Next action</p>
+                              <p className="text-body-sm text-text-primary mt-0.5 break-words">
+                                {activity.next_action}
+                              </p>
+                            </div>
+                          ) : null}
+                          <p className="text-caption text-text-muted mt-3">
+                            Recorded by {activity.created_by || 'the team'}
+                          </p>
+                        </div>
+                      </li>
+                    ))}
+                  </ol>
+                ) : (
+                  <EmptyState
+                    title="No activity recorded"
+                    description="Follow-up calls, messages and notes will appear here."
+                  />
+                )}
+              </section>
+            </Card>
+            <Card className="space-y-4">
               <div className="flex items-start justify-between gap-3">
                 <div>
-                  <p className="text-overline text-nav-area-marketing font-semibold">History</p>
+                  <p className="text-overline text-nav-area-marketing font-semibold">Ownership</p>
                   <h2 className="text-h2 text-text-primary mt-1 font-semibold">
-                    Activity timeline
+                    Assignment history
                   </h2>
                 </div>
                 <span className="text-caption text-text-secondary">
-                  {activityTimeline.length} records
+                  {assignmentHistoryQuery.data?.results.length ?? 0} changes
                 </span>
               </div>
-              {activityTimeline.length ? (
+              {assignmentHistoryQuery.isPending ? (
+                <div className="space-y-2" aria-label="Loading assignment history">
+                  <Skeleton className="h-12 w-full" />
+                  <Skeleton className="h-12 w-full" />
+                </div>
+              ) : assignmentHistoryQuery.isError ? (
+                <Alert tone="warning" title="Assignment history could not load" role="status">
+                  Lead details are available.{' '}
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    className="ml-2"
+                    onClick={() => void assignmentHistoryQuery.refetch()}
+                  >
+                    Try again
+                  </Button>
+                </Alert>
+              ) : assignmentHistoryQuery.data?.results.length ? (
                 <ol className="divide-border-subtle divide-y">
-                  {activityTimeline.map((activity) => (
-                    <li key={activity.id} className="flex min-w-0 gap-3 py-4 first:pt-1 last:pb-1">
-                      <span className="bg-nav-area-marketing-soft text-nav-area-marketing rounded-control mt-0.5 flex size-9 shrink-0 items-center justify-center">
-                        <CalendarClock className="size-4" aria-hidden="true" />
-                      </span>
-                      <div className="min-w-0 flex-1">
-                        <div className="flex flex-wrap items-start justify-between gap-x-3 gap-y-1">
-                          <h3 className="text-label text-text-primary font-semibold">
-                            {activity.activity_type_display}
-                          </h3>
-                          <time
-                            className="text-caption text-text-muted"
-                            dateTime={activity.created_at}
-                          >
-                            {fullDate(activity.created_at)}
-                          </time>
-                        </div>
-                        {activity.outcome_display ? (
-                          <StatusChip
-                            className="mt-2"
-                            dense
-                            label={activity.outcome_display}
-                            tone="neutral"
-                          />
-                        ) : null}
-                        <p className="text-body-sm text-text-secondary mt-2 whitespace-pre-wrap">
-                          {activity.note}
-                        </p>
-                        {activity.from_status && activity.to_status ? (
-                          <p className="text-caption text-text-muted mt-2">
-                            Stage changed from{' '}
-                            {stageLabels[activity.from_status as LeadStage] ?? activity.from_status}{' '}
-                            to {stageLabels[activity.to_status as LeadStage] ?? activity.to_status}
-                          </p>
-                        ) : null}
-                        {activity.next_action ? (
-                          <p className="text-caption text-text-secondary mt-2">
-                            Next: {activity.next_action}
-                          </p>
-                        ) : null}
-                        <p className="text-caption text-text-muted mt-2">
-                          Recorded by {activity.created_by || 'the team'}
-                        </p>
-                      </div>
+                  {assignmentHistoryQuery.data.results.map((item) => (
+                    <li key={item.id} className="py-3 first:pt-0 last:pb-0">
+                      <p className="text-body-sm text-text-primary font-medium">
+                        {item.previous_assignee_name || 'Unassigned'}{' '}
+                        <span className="text-text-muted">→</span>{' '}
+                        {item.assignee_name || 'Unassigned'}
+                      </p>
+                      <p className="text-caption text-text-secondary mt-1">
+                        {item.source.replaceAll('_', ' ')} · {item.actor_name || 'System'} ·{' '}
+                        {fullDate(item.created_at)}
+                      </p>
                     </li>
                   ))}
                 </ol>
               ) : (
                 <EmptyState
-                  title="No activity recorded"
-                  description="Follow-up calls, messages and notes will appear here."
+                  title="No assignment changes"
+                  description="Ownership changes will appear here when a lead is assigned or reassigned."
                 />
               )}
             </Card>
-            {canCreateActivity ? (
-              <ActivityForm leadId={lead.id} userId={userId} employeeId={employeeId} />
-            ) : null}
           </div>
         </div>
       </div>

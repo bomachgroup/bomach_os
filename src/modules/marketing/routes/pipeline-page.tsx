@@ -22,6 +22,7 @@ import {
   type PipelineSearchParams,
 } from '../features/pipeline/pipeline.api'
 import { marketingPipelineQueries } from '../features/pipeline/pipeline.queries'
+import { createLeadReturnContext } from '../features/leads/lead-navigation'
 import { type MarketingPipelineSearch } from '../features/pipeline/pipeline.search'
 
 const stageNames: Record<LeadStage, string> = {
@@ -32,6 +33,7 @@ const stageNames: Record<LeadStage, string> = {
   negotiation: 'Negotiation',
   won: 'Won',
   lost: 'Lost',
+  dormant: 'Dormant',
 }
 
 function money(value: string | number | null | undefined): string {
@@ -58,42 +60,58 @@ function shortDate(value: string | null): string {
     : new Intl.DateTimeFormat('en-NG', { day: 'numeric', month: 'short' }).format(date)
 }
 
-function LeadCard({ lead, canView }: { lead: LeadPipelineCardDto; canView: boolean }) {
+function LeadCard({
+  lead,
+  canView,
+  returnTo,
+}: {
+  lead: LeadPipelineCardDto
+  canView: boolean
+  returnTo: string
+}) {
   const content = (
     <>
       <div className="flex min-w-0 items-start justify-between gap-2">
-        <h3 className="text-label text-text-primary min-w-0 truncate font-semibold">{lead.lead}</h3>
+        <div className="min-w-0 flex-1">
+          <h3 className="text-label text-text-primary font-semibold break-words">{lead.lead}</h3>
+          <p className="text-caption text-text-secondary mt-1 break-words">
+            {lead.source_label || 'Source not recorded'}
+          </p>
+        </div>
         {canView ? (
           <ArrowUpRight className="text-text-muted size-4 shrink-0" aria-hidden="true" />
         ) : null}
       </div>
-      <p className="text-caption text-text-secondary mt-1 truncate">
-        {lead.source_label || 'Source not recorded'}
-      </p>
       <div className="mt-3 flex flex-wrap items-center gap-1.5">
         <StatusChip dense label={lead.division_label} tone="primary" />
         {lead.priority ? (
           <StatusChip dense label={lead.priority} tone={priorityTone(lead.priority)} />
         ) : null}
         {lead.is_sla_breached ? <StatusChip dense label="SLA overdue" tone="danger" /> : null}
+        {lead.is_stale && !lead.is_sla_breached ? (
+          <StatusChip dense label="Stale" tone="warning" />
+        ) : null}
       </div>
-      <div className="border-border-subtle mt-3 flex items-end justify-between gap-3 border-t pt-3">
-        <div className="min-w-0">
-          <p className="text-caption text-text-muted">Estimated value</p>
-          <p className="text-body-sm text-text-primary mt-0.5 truncate font-semibold">
+      <dl className="rounded-control border-border-subtle bg-surface-muted/70 mt-3 grid min-w-0 grid-cols-2 divide-x border">
+        <div className="min-w-0 px-2.5 py-2">
+          <dt className="text-overline text-text-muted">Estimated value</dt>
+          <dd className="text-body-sm text-text-primary mt-1 truncate font-semibold">
             {money(lead.estimated_value)}
-          </p>
+          </dd>
         </div>
-        <div className="text-right">
-          <p className="text-caption text-text-muted">Next follow-up</p>
-          <p className="text-caption text-text-secondary mt-0.5">
+        <div className="border-border-subtle min-w-0 px-2.5 py-2">
+          <dt className="text-overline text-text-muted">Next follow-up</dt>
+          <dd className="text-caption text-text-secondary mt-1 font-medium break-words">
             {shortDate(lead.next_follow_up_at)}
-          </p>
+          </dd>
         </div>
+      </dl>
+      <div className="rounded-control bg-surface-muted/70 mt-3 min-w-0 px-3 py-2.5">
+        <p className="text-overline text-text-muted font-semibold">Next action</p>
+        <p className="text-caption text-text-secondary mt-1 line-clamp-2 break-words">
+          {lead.next_action || 'No next action recorded'}
+        </p>
       </div>
-      {lead.next_action ? (
-        <p className="text-caption text-text-secondary mt-3 line-clamp-2">{lead.next_action}</p>
-      ) : null}
       {!canView ? (
         <p className="text-caption text-text-muted mt-3">
           Lead details are not included in your access.
@@ -105,7 +123,7 @@ function LeadCard({ lead, canView }: { lead: LeadPipelineCardDto; canView: boole
   return canView ? (
     <Link
       to="/marketing/leads-detail"
-      search={{ id: String(lead.id) }}
+      search={{ id: String(lead.id), returnTo }}
       className="rounded-control border-border-subtle bg-surface shadow-elevation-sm hover:border-nav-area-marketing/50 focus-visible:shadow-focus-ring block min-w-0 border p-3 transition-colors focus-visible:outline-none"
     >
       {content}
@@ -117,7 +135,15 @@ function LeadCard({ lead, canView }: { lead: LeadPipelineCardDto; canView: boole
   )
 }
 
-function PipelineColumn({ column, canView }: { column: LeadPipelineColumnDto; canView: boolean }) {
+function PipelineColumn({
+  column,
+  canView,
+  returnTo,
+}: {
+  column: LeadPipelineColumnDto
+  canView: boolean
+  returnTo: string
+}) {
   return (
     <section aria-labelledby={`pipeline-${column.status}`} className="min-w-0 space-y-2.5">
       <header className="rounded-control border-border-subtle bg-surface-muted flex min-w-0 items-center justify-between gap-2 border px-3 py-2.5">
@@ -137,7 +163,7 @@ function PipelineColumn({ column, canView }: { column: LeadPipelineColumnDto; ca
       {column.cards.length ? (
         <div className="space-y-2.5">
           {column.cards.map((lead) => (
-            <LeadCard key={lead.id} lead={lead} canView={canView} />
+            <LeadCard key={lead.id} lead={lead} canView={canView} returnTo={returnTo} />
           ))}
         </div>
       ) : (
@@ -177,7 +203,7 @@ function Metric({
 
 export function MarketingPipelinePage() {
   const search = useSearch({ from: '/_protected/marketing/pipeline' }) as MarketingPipelineSearch
-  const navigate = useNavigate({ from: '/_protected/marketing/pipeline' })
+  const navigate = useNavigate()
   const sessionQuery = useQuery(authSessionQueryOptions())
   const session = sessionQuery.data
   const userId = session?.user.id ?? 0
@@ -211,6 +237,7 @@ export function MarketingPipelinePage() {
     if (q === search.q) return
     const timer = window.setTimeout(() => {
       void navigate({
+        to: '/marketing/pipeline',
         search: (previous: MarketingPipelineSearch) => ({ ...previous, q }),
         replace: true,
         resetScroll: false,
@@ -221,6 +248,7 @@ export function MarketingPipelinePage() {
 
   function updateSearch(patch: Partial<MarketingPipelineSearch>) {
     void navigate({
+      to: '/marketing/pipeline',
       search: (previous: MarketingPipelineSearch) => ({ ...previous, ...patch }),
       resetScroll: false,
     })
@@ -229,11 +257,13 @@ export function MarketingPipelinePage() {
   function clearFilters() {
     setSearchDraft('')
     void navigate({
+      to: '/marketing/pipeline',
       search: () => ({ division: '', q: '', priority: '', sla: '', dateFrom: '', dateTo: '' }),
     })
   }
 
   const columns = pipeline.data?.columns ?? []
+  const returnTo = createLeadReturnContext('/marketing/pipeline', search)
   const metrics = pipeline.data?.summary
   const invalidDateRange = Boolean(
     search.dateFrom && search.dateTo && search.dateFrom > search.dateTo,
@@ -252,6 +282,7 @@ export function MarketingPipelinePage() {
       title="CRM pipeline"
       subtitle="Track qualified leads from first contact through close."
       leading={<Users className="text-nav-area-marketing size-5" aria-hidden="true" />}
+      actionsInline
     >
       <div className="space-y-5">
         <Card className="space-y-4">
@@ -347,11 +378,7 @@ export function MarketingPipelinePage() {
               <Button size="sm" variant="outline" onClick={clearFilters}>
                 Clear filters
               </Button>
-            ) : (
-              <span className="text-caption text-text-muted pb-2">
-                Updated when this page is revisited
-              </span>
-            )}
+            ) : null}
           </div>
           {invalidDateRange ? (
             <Alert tone="danger" role="alert" title="Check the date range">
@@ -430,7 +457,7 @@ export function MarketingPipelinePage() {
 
         {pipeline.isPending ? (
           <div
-            className="tablet:grid-cols-2 wide:grid-cols-4 grid gap-4 2xl:grid-cols-7"
+            className="tablet:grid-cols-2 wide:grid-cols-4 grid gap-4"
             aria-label="Loading pipeline stages"
           >
             {LEAD_STAGES.map((stage) => (
@@ -459,9 +486,14 @@ export function MarketingPipelinePage() {
               />
             </Card>
           ) : (
-            <div className="tablet:grid-cols-2 wide:grid-cols-4 grid min-w-0 gap-4 2xl:grid-cols-7">
+            <div className="tablet:grid-cols-2 wide:grid-cols-4 grid min-w-0 gap-4">
               {columns.map((column) => (
-                <PipelineColumn key={column.status} column={column} canView={canView} />
+                <PipelineColumn
+                  key={column.status}
+                  column={column}
+                  canView={canView}
+                  returnTo={returnTo}
+                />
               ))}
             </div>
           )

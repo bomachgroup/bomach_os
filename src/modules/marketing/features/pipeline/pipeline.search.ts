@@ -37,13 +37,3 @@ export function validateMarketingPipelineSearch(
     dateTo: dateValue(search.dateTo),
   }
 }
-
-export interface LeadDetailSearch {
-  id: string
-}
-
-export function validateLeadDetailSearch(search: Record<string, unknown>): LeadDetailSearch {
-  const raw = search.id
-  const value = typeof raw === 'string' || typeof raw === 'number' ? String(raw) : ''
-  return { id: /^\d{1,12}$/.test(value) && Number(value) > 0 ? value : '' }
-}

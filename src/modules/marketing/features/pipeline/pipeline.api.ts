@@ -6,6 +6,7 @@ export const LEAD_STAGES = [
   'qualified',
   'proposal_sent',
   'negotiation',
+  'dormant',
   'won',
   'lost',
 ] as const
