@@ -36,6 +36,7 @@ Before any manual, browser, or automated QA work, read and follow [the agent tes
 - `docs/porting/source-review.md` and `company-hr-screen-review.md`: Flutter/source findings and per-screen review notes.
 - `docs/porting/architecture.md` and `shared-foundations-plan.md`: stack, boundaries, and reusable component guidance.
 - `docs/porting/interaction-standards.md` and `authentication.md`: shared feedback/form behavior and auth/session contract.
+- `docs/porting/popup-design-standard.md` and `docs/porting/multi-step-dialog-standard.md`: shared popup design and the decision, interaction, and verification rules for multi-step dialogs. Read both before building or changing a multi-step form.
 - `docs/porting/data-freshness.md`: query freshness classes, active-page refresh behavior, mutation invalidation, and the required per-page planning checklist.
 - `docs/porting/migration-plan.md`: implementation sequence, verification expectations, and phase scope.
 - `docs/testing/agent-testing-playbook.md`: required deep-testing workflow for agents.
@@ -64,6 +65,7 @@ Read the specific document relevant to the slice in addition to the initial requ
 - Follow the responsive page-header standard in `docs/porting/interaction-standards.md`: put one primary action/status beside the title at all widths, shrink its visible label at 479px and below, and show icon-only at 360px and below with a complete accessible name. Keep multi-action groups on a separate narrow-screen row. Do not add generic Refresh buttons to page or section headers; use query freshness and keep retry actions in the error state that needs them.
 - Treat the backend as the authority for permissions and business rules. Verify endpoint contracts; do not invent paths or infer behavior from a stale OpenAPI file.
 - Send all network errors through the shared API and error-presentation layers. Follow docs/porting/interaction-standards.md and avoid duplicate messages.
+- Before creating or changing a multi-step dialog, read `docs/porting/multi-step-dialog-standard.md` and follow its decision guide, shared `CreationFlowStepper`/`CreationFlowActions` pattern, state rules, and verification checklist.
 - Make server-backed data canonical in TanStack Query. Keep local state for temporary interface state and form drafts.
 - Use `docs/porting/data-freshness.md` for all server-state freshness and invalidation decisions. Do not add page polling or broad cache invalidation without identifying the data that needs it and why.
 - Update the porting documents when the user confirms or changes a product or architecture decision.

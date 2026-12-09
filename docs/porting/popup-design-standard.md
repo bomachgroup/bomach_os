@@ -49,15 +49,15 @@ Keep modal dialogs consistent across the React port while letting each feature r
 
 These surfaces share Bomach colors, typography, focus treatment, and responsive care, but have a distinct interaction model:
 
-| Surface                                                | Keep its specialized structure                                                      |
-| ------------------------------------------------------ | ----------------------------------------------------------------------------------- |
-| Attendance face check                                  | Camera preview, guided steps, and capture controls                                  |
-| Branch geofence                                        | Live GPS scan, accuracy readings, manual coordinates, and radius                    |
-| Branch business hours                                  | Copy-schedule controls and seven responsive day editors                             |
-| Branch creation/review                                 | Multi-step flow with its own stepper and previous/next/save actions                 |
-| Read-only details                                      | Topic-specific summaries, facts, and decision history                               |
-| Confirmations                                          | Short consequence text and one clear confirm/cancel pair; compact sizing is allowed |
-| Date picker, notification panel, and navigation drawer | Anchored popover or navigation interaction; do not treat as a modal form            |
+| Surface                                                | Keep its specialized structure                                                                                                                                       |
+| ------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Attendance face check                                  | Camera preview, guided steps, and capture controls                                                                                                                   |
+| Branch geofence                                        | Live GPS scan, accuracy readings, manual coordinates, and radius                                                                                                     |
+| Branch business hours                                  | Copy-schedule controls and seven responsive day editors                                                                                                              |
+| Multi-step create/edit flow                            | Shared dialog shell and form sections with `CreationFlowStepper` and `CreationFlowActions`; follow the [Multi-Step Dialog Standard](./multi-step-dialog-standard.md) |
+| Read-only details                                      | Topic-specific summaries, facts, and decision history                                                                                                                |
+| Confirmations                                          | Short consequence text and one clear confirm/cancel pair; compact sizing is allowed                                                                                  |
+| Date picker, notification panel, and navigation drawer | Anchored popover or navigation interaction; do not treat as a modal form                                                                                             |
 
 ## 7. React popup inventory reviewed
 
@@ -82,9 +82,10 @@ Before merging a dialog change, confirm:
 1. It uses the shared `Dialog` unless it is an anchored or purpose-built overlay.
 2. The title and description are concise, and the close control has a useful accessible name.
 3. A create/edit form uses `FormSection` for its field group and shared controls for its fields.
-4. `compactOnMobile` is limited to a short confirmation or account check.
-5. Header and footer remain available while long content scrolls at phone and desktop sizes.
-6. Actions wrap cleanly, the primary action comes last, and pending state blocks duplicate submissions and unsafe dismissal.
-7. Validation, loading, retry, failure, and success states match the existing interaction standards.
-8. Keyboard focus enters and returns correctly; Escape and backdrop behavior match the draft’s safety.
-9. The dialog is checked at 375px, 600px, 900px, and 1280px, plus a narrow 320px viewport when wrapping or scrolling could be affected.
+4. If the flow has multiple steps, it meets the decision guide and follows the [Multi-Step Dialog Standard](./multi-step-dialog-standard.md).
+5. `compactOnMobile` is limited to a short confirmation or account check.
+6. Header and footer remain available while long content scrolls at phone and desktop sizes.
+7. Actions wrap cleanly, the primary action comes last, and pending state blocks duplicate submissions and unsafe dismissal.
+8. Validation, loading, retry, failure, and success states match the existing interaction standards.
+9. Keyboard focus enters and returns correctly; Escape and backdrop behavior match the draft’s safety.
+10. The dialog is checked at 375px, 600px, 900px, and 1280px, plus a narrow 320px viewport when wrapping or scrolling could be affected.
