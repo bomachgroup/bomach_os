@@ -114,6 +114,10 @@ function partnerMessageThreadLabel(notification: NotificationDto, details: Recor
 function canonicalKind(value: unknown): string {
   const kind = (text(value) ?? '').toLowerCase()
   if (kind.includes('attendance') && kind.includes('reminder')) return 'attendance_reminder'
+  if (kind.includes('partner_marketing_report')) return 'partner_marketing_report'
+  if (kind === 'partner_report') return 'partner_marketing_report'
+  if (kind.includes('partner_task')) return 'partner_task'
+  if (kind.includes('partner_commission')) return 'partner_commission'
   if (kind.includes('payment')) return 'payment'
   if (kind.includes('invoice')) return 'invoice'
   if (kind.includes('quote')) return 'quote'
@@ -146,6 +150,16 @@ export function notificationKind(notification: NotificationDto): string {
   ) {
     return 'partner_message'
   }
+  const entityType = (
+    notification.entity_type ||
+    text(metadata.entity_type) ||
+    text(metadata.notification_kind) ||
+    ''
+  ).toLowerCase()
+  if (entityType === 'partner_marketing_report') return 'partner_marketing_report'
+  if (entityType === 'partner_report') return 'partner_marketing_report'
+  if (entityType.includes('partner_task')) return 'partner_task'
+  if (entityType === 'partner_commission') return 'partner_commission'
   if (text(notification.event_type)) return canonicalKind(notification.event_type)
   if (metadata.reference && metadata.amount !== undefined) return 'payment'
   if (metadata.invoice_number) return 'invoice'
@@ -158,6 +172,12 @@ export function notificationCategory(notification: NotificationDto): string {
   const kind = notificationKind(notification)
   const details = notificationDetails(notification)
   if (kind === 'partner_message') return 'Partner message'
+  if (kind === 'partner_task') return 'Partner task'
+  if (kind === 'partner_marketing_report') return 'Partner work report'
+  if (kind === 'partner_commission') return 'Partner commission'
+  if (kind === 'marketing_review_assigned') return 'Marketing review'
+  if (kind === 'marketing_review_outcome') return 'Marketing review'
+  if (kind.startsWith('marketing_meeting_')) return 'Marketing meeting'
   if (kind === 'attendance_reminder') {
     return details.destination === 'work_report' ? 'Work report' : 'Attendance'
   }
@@ -183,6 +203,11 @@ export function notificationIcon(notification: NotificationDto): NotificationIco
   const kind = notificationKind(notification)
   const details = notificationDetails(notification)
   if (kind === 'partner_message') return 'message'
+  if (kind === 'partner_task') return 'task'
+  if (kind === 'partner_commission') return 'money'
+  if (kind === 'partner_marketing_report' || kind === 'marketing_review_assigned') return 'report'
+  if (kind === 'marketing_review_outcome') return 'approvals'
+  if (kind.startsWith('marketing_meeting_')) return 'calendar'
   if (kind === 'attendance_reminder') {
     return details.destination === 'work_report' ? 'report' : 'clock'
   }
@@ -304,6 +329,12 @@ export function notificationMoneySummary(
 
   if (kind === 'payment') {
     return moneyValue(details.money ?? metadata.amount, 'Payment amount')
+  }
+  if (kind === 'partner_commission') {
+    return moneyValue(
+      { amount: details.commission_due, status: details.commission_status },
+      'Commission',
+    )
   }
   if (kind === 'invoice') {
     if (String(invoice.status ?? details.status ?? '').toLowerCase() === 'paid') {
@@ -475,7 +506,81 @@ export function notificationDetailSections(
         row('Activity', unassigned ? 'New message needs a contact' : 'New conversation message'),
         row('From', partnerMessageSender(notification, details)),
         row('Thread', partnerMessageThreadLabel(notification, details)),
+        row('Partner', details.partner_name),
         row('Partner reference', partnerReference),
+      ]),
+    )
+  } else if (kind === 'partner_task') {
+    rows.push(
+      section('Partner task', 'task', [
+        row('Activity', details.activity ?? 'Task assigned'),
+        row('Task', details.task_title),
+        row('Due date', details.due_date, dateValue),
+        moneyRow('Fee', details.fee),
+        statusRow('Status', details.task_status),
+      ]),
+    )
+  } else if (kind === 'partner_commission') {
+    rows.push(
+      section('Partner commission', 'money', [
+        row('Partner', details.partner_name),
+        statusRow('Status', details.commission_status),
+        moneyRow('Commission', details.commission_due),
+      ]),
+    )
+  } else if (kind === 'partner_marketing_report') {
+    const metadata = record(notification.metadata)
+    rows.push(
+      section('Partner work report', 'report', [
+        row('Partner', details.partner_name),
+        row(
+          'Task',
+          details.task_title ??
+            (text(metadata.task_id) ? `Task #${text(metadata.task_id)}` : undefined),
+        ),
+        statusRow('Status', details.report_status),
+        row('Feedback', details.feedback_available ? 'Available in the assignment' : undefined),
+        row('Evidence', details.evidence_count, (value) => {
+          const count = text(value)
+          return count ? `${count} file${count === '1' ? '' : 's'}` : undefined
+        }),
+      ]),
+    )
+  } else if (kind === 'marketing_review_assigned' || kind === 'marketing_review_outcome') {
+    const metadata = record(notification.metadata)
+    rows.push(
+      section('Marketing review', 'approvals', [
+        row('Review item', details.title),
+        row('Review type', details.review_type ?? metadata.source_type, humanize),
+        row('Round', metadata.review_round),
+        statusRow('Status', metadata.review_status),
+      ]),
+    )
+  } else if (kind.startsWith('marketing_meeting_')) {
+    const meetingEventLabels: Record<string, string> = {
+      action_assigned: 'Action item assigned',
+      created: 'Meeting scheduled',
+      updated: 'Meeting details updated',
+      cancelled: 'Meeting cancelled',
+      action_created: 'Action item added',
+      action_updated: 'Action item updated',
+      decision_recorded: 'Decision recorded',
+    }
+    const notificationEventType = text(notification.event_type)?.toLowerCase()
+    const eventType =
+      notificationEventType === 'marketing_meeting_action_assigned'
+        ? 'action_assigned'
+        : text(details.event_type)?.toLowerCase().replaceAll('marketing_meeting_', '')
+    rows.push(
+      section('Meeting details', 'calendar', [
+        row(
+          'Activity',
+          eventType ? (meetingEventLabels[eventType] ?? humanize(eventType)) : undefined,
+        ),
+        row('Meeting', details.meeting_title ?? details.title),
+        row('Date', details.meeting_date, dateValue),
+        row('Time', details.meeting_time),
+        row('Branch', details.branch_name),
       ]),
     )
   } else if (kind === 'attendance_reminder') {
@@ -786,6 +891,7 @@ function normalizeWorkspacePath(pathname: string, search = '', hash = ''): strin
 
 function canOpenPath(path: string, permissions: PermissionSet): boolean {
   const pathname = path.split(/[?#]/, 1)[0] ?? path
+  if (pathname === '/partners/app') return true
   if (/^\/company\/partners\/\d+\/?$/.test(pathname)) {
     const search = path.split('?')[1]?.split('#')[0] ?? ''
     if (new URLSearchParams(search).get('tab') === 'messages') {
@@ -834,9 +940,19 @@ function safeNotificationLink(link: string, permissions: PermissionSet): string 
 
 function notificationActionLabel(path: string): string | undefined {
   const pathname = path.split(/[?#]/, 1)[0] ?? path
+  const query = new URLSearchParams(path.split('?')[1]?.split('#')[0] ?? '')
   if (/^\/company\/partners\/\d+\/?$/.test(pathname)) {
     return /[?&]conversation=\d+/.test(path) ? 'Open conversation' : 'Open partner messages'
   }
+  if (pathname === '/marketing/approvals' && query.has('review_id')) return 'Review assigned item'
+  if (pathname === '/marketing/partner-portal' && query.has('report_id')) {
+    return 'Review partner report'
+  }
+  if (pathname === '/marketing/marketing-meetings' && query.has('meeting')) return 'Open meeting'
+  if (pathname === '/partners/app' && query.get('tab') === 'work' && query.has('task')) {
+    return 'Open assigned work'
+  }
+  if (pathname === '/partners/app' && query.get('tab') === 'home') return 'Open partner account'
   if (pathname === '/marketing/leads-detail') return 'Open lead details'
   if (pathname.startsWith('/marketing/campaigns')) return 'Open campaign'
   if (pathname.startsWith('/marketing/')) return 'Open Marketing'
@@ -941,9 +1057,38 @@ export function notificationContextSummary(notification: NotificationDto): strin
   }
   if (kind === 'partner_message') {
     return [
+      text(details.partner_name),
       partnerMessageThreadLabel(notification, details),
       `From ${partnerMessageSender(notification, details).toLowerCase()}`,
-    ].join(' · ')
+    ]
+      .filter(Boolean)
+      .join(' · ')
+  }
+  if (kind === 'partner_task') {
+    return [
+      text(details.task_title),
+      details.due_date ? `Due ${dateValue(details.due_date)}` : undefined,
+      humanize(details.task_status),
+    ]
+      .filter(Boolean)
+      .join(' · ')
+  }
+  if (kind === 'partner_commission') {
+    const amount = moneyValue(details.commission_due, 'Commission')?.formatted
+    return [humanize(details.commission_status), amount].filter(Boolean).join(' · ')
+  }
+  if (kind === 'partner_marketing_report') {
+    return [text(details.partner_name), text(details.task_title), humanize(details.report_status)]
+      .filter(Boolean)
+      .join(' · ')
+  }
+  if (kind === 'marketing_review_assigned' || kind === 'marketing_review_outcome') {
+    return [text(details.title), humanize(details.review_type)].filter(Boolean).join(' · ')
+  }
+  if (kind.startsWith('marketing_meeting_')) {
+    return [text(details.meeting_title), dateValue(details.meeting_date), text(details.branch_name)]
+      .filter(Boolean)
+      .join(' · ')
   }
   if (kind === 'attendance_reminder') {
     return [dateValue(details.date), reminderStage(details.stage)].filter(Boolean).join(' · ')

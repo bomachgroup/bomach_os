@@ -225,6 +225,7 @@ describe('notification presentation and authorized destinations', () => {
           kind: 'partner_message',
           conversation_kind: 'direct',
           sender_role: 'partner',
+          partner_name: 'ONYEDIKACHI EJIM',
           partner_code: 'BOM-REA-017',
         },
       },
@@ -232,13 +233,16 @@ describe('notification presentation and authorized destinations', () => {
 
     expect(notificationCategory(item)).toBe('Partner message')
     expect(notificationIcon(item)).toBe('message')
-    expect(notificationContextSummary(item)).toBe('Private conversation · From partner')
+    expect(notificationContextSummary(item)).toBe(
+      'ONYEDIKACHI EJIM · Private conversation · From partner',
+    )
     expect(notificationDetailSections(item)).toEqual([
       expect.objectContaining({
         title: 'Partner conversation',
         rows: expect.arrayContaining([
           expect.objectContaining({ label: 'From', value: 'Partner' }),
           expect.objectContaining({ label: 'Thread', value: 'Private conversation' }),
+          expect.objectContaining({ label: 'Partner', value: 'ONYEDIKACHI EJIM' }),
           expect.objectContaining({ label: 'Partner reference', value: 'BOM-REA-017' }),
         ]),
       }),
@@ -382,5 +386,162 @@ describe('notification presentation and authorized destinations', () => {
         {},
       ),
     ).toEqual([])
+  })
+
+  it('opens the assigned Marketing review and presents the review context', () => {
+    const item = makeNotification({
+      title: 'Marketing review assigned',
+      message: 'December campaign request is awaiting your review.',
+      event_type: 'marketing_review_assigned',
+      entity_type: 'marketing_review',
+      entity_id: '501',
+      link: '/marketing/approvals?queue=mine&status=all&type=campaign_request&review_id=501',
+      metadata: {
+        review_round: 2,
+        details: { title: 'December campaign request', review_type: 'campaign_request' },
+      },
+    })
+
+    expect(notificationCategory(item)).toBe('Marketing review')
+    expect(notificationDetailSections(item)).toEqual([
+      expect.objectContaining({
+        title: 'Marketing review',
+        rows: expect.arrayContaining([
+          expect.objectContaining({ label: 'Review item', value: 'December campaign request' }),
+          expect.objectContaining({ label: 'Review type', value: 'Campaign Request' }),
+          expect.objectContaining({ label: 'Round', value: '2' }),
+        ]),
+      }),
+    ])
+    expect(notificationActions(item, { marketing_approvals: ['list'] })).toEqual([
+      {
+        label: 'Review assigned item',
+        href: '/marketing/approvals?queue=mine&status=all&type=campaign_request&review_id=501',
+      },
+    ])
+  })
+
+  it('opens the submitted partner report and shows task context', () => {
+    const item = makeNotification({
+      title: 'Partner report submitted',
+      message: 'A partner submitted a report for a task.',
+      event_type: 'partner_marketing_report',
+      entity_type: 'partner_marketing_report',
+      entity_id: '88',
+      link: '/marketing/partner-portal?task_id=32&report_id=88',
+      metadata: {
+        task_id: 32,
+        details: {
+          kind: 'partner_marketing_report',
+          partner_name: 'ONYEDIKACHI EJIM',
+          task_title: 'Open-house promotion',
+          report_status: 'submitted',
+          evidence_count: 2,
+        },
+      },
+    })
+
+    expect(notificationCategory(item)).toBe('Partner work report')
+    expect(notificationContextSummary(item)).toBe(
+      'ONYEDIKACHI EJIM · Open-house promotion · Submitted',
+    )
+    expect(notificationActions(item, { marketing_campaigns: ['list'] })).toEqual([
+      {
+        label: 'Review partner report',
+        href: '/marketing/partner-portal?task_id=32&report_id=88',
+      },
+    ])
+  })
+
+  it('presents partner task and commission outcomes with safe, working destinations', () => {
+    const task = makeNotification({
+      title: 'New Marketing task',
+      message: 'Bomach assigned you: Open-house promotion.',
+      entity_type: 'partner_marketing_task',
+      entity_id: '32',
+      link: '/partners/app?tab=work&task=32',
+      metadata: {
+        details: {
+          kind: 'partner_task_assigned',
+          task_title: 'Open-house promotion',
+          due_date: '2026-12-15',
+          fee: '25000.00',
+        },
+      },
+    })
+    expect(notificationCategory(task)).toBe('Partner task')
+    expect(notificationContextSummary(task)).toContain('Open-house promotion')
+    expect(notificationDetailSections(task)).toEqual([
+      expect.objectContaining({
+        title: 'Partner task',
+        rows: expect.arrayContaining([
+          expect.objectContaining({ label: 'Task', value: 'Open-house promotion' }),
+          expect.objectContaining({ label: 'Due date', value: 'Dec 15, 2026' }),
+          expect.objectContaining({
+            label: 'Fee',
+            money: expect.objectContaining({ formatted: expect.any(String) }),
+          }),
+        ]),
+      }),
+    ])
+    expect(notificationActions(task, {})).toEqual([
+      { label: 'Open assigned work', href: '/partners/app?tab=work&task=32' },
+    ])
+
+    const commission = makeNotification({
+      title: 'Partner commission approved',
+      message: 'Your commission of 250000 was approved.',
+      entity_type: 'partner_commission',
+      entity_id: '74',
+      link: '/partners/app?tab=home',
+      metadata: {
+        details: {
+          kind: 'partner_commission',
+          partner_name: 'Ada Partner',
+          commission_status: 'approved',
+          commission_due: '250000.00',
+        },
+      },
+    })
+    expect(notificationCategory(commission)).toBe('Partner commission')
+    expect(notificationMoneySummary(commission)).toMatchObject({ label: 'Commission' })
+    expect(notificationActions(commission, {})).toEqual([
+      { label: 'Open partner account', href: '/partners/app?tab=home' },
+    ])
+  })
+
+  it('presents meeting timing and opens the referenced meeting', () => {
+    const item = makeNotification({
+      title: 'Marketing meeting updated',
+      message: 'The campaign review meeting was updated.',
+      event_type: 'marketing_meeting_updated',
+      entity_type: 'marketing_meeting',
+      entity_id: '31',
+      link: '/marketing/marketing-meetings?meeting=31',
+      metadata: {
+        details: {
+          meeting_title: 'Campaign review',
+          meeting_date: '2026-12-15',
+          meeting_time: '10:30:00',
+          branch_name: 'Enugu',
+          event_type: 'updated',
+        },
+      },
+    })
+
+    expect(notificationCategory(item)).toBe('Marketing meeting')
+    expect(notificationDetailSections(item)).toEqual([
+      expect.objectContaining({
+        title: 'Meeting details',
+        rows: expect.arrayContaining([
+          expect.objectContaining({ label: 'Meeting', value: 'Campaign review' }),
+          expect.objectContaining({ label: 'Time', value: '10:30:00' }),
+          expect.objectContaining({ label: 'Branch', value: 'Enugu' }),
+        ]),
+      }),
+    ])
+    expect(notificationActions(item, { meetings: ['list'] })).toEqual([
+      { label: 'Open meeting', href: '/marketing/marketing-meetings?meeting=31' },
+    ])
   })
 })

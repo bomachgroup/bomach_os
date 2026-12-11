@@ -37,6 +37,7 @@ const toneIcons: Record<ToastTone, FeedbackIconName> = {
 export function ToastProvider({ children }: { children: ReactNode }) {
   const [toast, setToast] = useState<ToastItem | null>(null)
   const [paused, setPaused] = useState(false)
+  const toastHostRef = useRef<HTMLDivElement>(null)
   const sequence = useRef(0)
   const remainingDuration = useRef<{ toastId: number; milliseconds: number | null } | null>(null)
 
@@ -79,12 +80,34 @@ export function ToastProvider({ children }: { children: ReactNode }) {
 
   const value = useMemo(() => ({ showToast, dismissToast }), [showToast, dismissToast])
   const tone = toast?.tone ?? 'info'
+  const supportsPopover =
+    typeof HTMLElement !== 'undefined' && typeof HTMLElement.prototype.showPopover === 'function'
+
+  useEffect(() => {
+    const host = toastHostRef.current
+    if (!toast || !host || !supportsPopover) return
+
+    try {
+      host.showPopover()
+    } catch {
+      // Keep the toast usable as a regular fixed element if top-layer promotion fails.
+      host.removeAttribute('popover')
+    }
+
+    return () => {
+      if (host.matches(':popover-open')) host.hidePopover()
+    }
+  }, [supportsPopover, toast])
 
   return (
     <ToastContext.Provider value={value}>
       {children}
       {toast ? (
-        <div className="z-toast tablet:inset-x-auto tablet:right-6 tablet:w-[min(28rem,calc(100vw-3rem))] desktop:top-32 pointer-events-none fixed inset-x-4 top-[calc(env(safe-area-inset-top)+5rem)] flex justify-center">
+        <div
+          ref={toastHostRef}
+          popover={supportsPopover ? 'manual' : undefined}
+          className="z-toast tablet:inset-x-auto tablet:right-6 tablet:w-[min(28rem,calc(100vw-3rem))] desktop:top-32 pointer-events-none fixed inset-x-4 top-[calc(env(safe-area-inset-top)+5rem)] bottom-auto m-0 flex h-auto max-w-none justify-center overflow-visible border-0 bg-transparent p-0 text-inherit shadow-none"
+        >
           <div
             role={tone === 'danger' ? 'alert' : 'status'}
             aria-atomic="true"
