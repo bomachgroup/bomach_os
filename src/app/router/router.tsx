@@ -57,6 +57,13 @@ import { MarketingContentCalendarPage } from '@/modules/marketing/routes/content
 import { MarketingMediaLibraryPage } from '@/modules/marketing/routes/media-library-page'
 import { MarketingContentStudioPage } from '@/modules/marketing/routes/content-studio-page'
 import { MarketingEmailPage } from '@/modules/marketing/routes/email-marketing-page'
+import { MarketingSupportPage } from '@/modules/marketing/routes/support-page'
+import { MarketingHandoffsPage } from '@/modules/marketing/routes/handoffs-page'
+import { MarketingTeamDirectoryPage } from '@/modules/marketing/routes/team-directory-page'
+import { MarketingPlaybooksPage } from '@/modules/marketing/routes/playbooks-page'
+import { MarketingCoachingPage } from '@/modules/marketing/routes/coaching-page'
+import { MarketingApprovalsPage } from '@/modules/marketing/routes/approvals-page'
+import { MarketingMeetingsPage } from '@/modules/marketing/routes/marketing-meetings-page'
 import { validateMarketingCommandCenterSearch } from '@/modules/marketing/features/overview/overview.search'
 import { validateMarketingPipelineSearch } from '@/modules/marketing/features/pipeline/pipeline.search'
 import { validateLeadDetailSearch } from '@/modules/marketing/features/leads/lead-navigation'
@@ -83,6 +90,14 @@ import {
   validateMarketingEmailSearch,
   validateMarketingMediaSearch,
 } from '@/modules/marketing/features/content/content.search'
+import { validateMarketingSupportSearch } from '@/modules/marketing/features/support/support.search'
+import { validateMarketingHandoffSearch } from '@/modules/marketing/features/handoffs/handoffs.search'
+import { validateMarketingTeamSearch } from '@/modules/marketing/features/team-directory/team-directory.search'
+import { validateMarketingPlaybooksSearch } from '@/modules/marketing/features/playbooks/playbooks.search'
+import { validateMarketingCoachingSearch } from '@/modules/marketing/features/coaching/coaching.search'
+import { validateMarketingApprovalsSearch } from '@/modules/marketing/features/approvals/approvals.search'
+import { validateMarketingMeetingsSearch } from '@/modules/marketing/features/meetings/meetings.search'
+import { validateMarketingPartnerPortalSearch } from '@/modules/marketing/features/partner-placements/partner-portal.search'
 import { validateMyLeavesSearch } from '@/modules/leaves/leaves.search'
 import { validateRecruitmentSearch } from '@/modules/hr/recruitment.search'
 import { validateHRLeaveRequestsSearch } from '@/modules/hr/leave-requests.search'
@@ -1755,9 +1770,16 @@ const protectedDestinationRoutes = PROTECTED_DESTINATIONS.filter(
     path !== '/marketing/content-studio' &&
     path !== '/marketing/email-center' &&
     path !== '/marketing/partners' &&
+    path !== '/marketing/support' &&
+    path !== '/marketing/handoff' &&
+    path !== '/marketing/team' &&
+    path !== '/marketing/playbooks' &&
+    path !== '/marketing/coaching' &&
     path !== '/marketing/media-register' &&
     path !== '/marketing/realtor-portal' &&
     path !== '/marketing/partner-portal' &&
+    path !== '/marketing/approvals' &&
+    path !== '/marketing/marketing-meetings' &&
     path !== '/dashboard/my-profile' &&
     path !== '/operations' &&
     path !== '/works/projects' &&
@@ -2044,6 +2066,71 @@ const marketingEmailRoute = createRoute({
   component: MarketingEmailPage,
 })
 
+const marketingSupportDestination = PROTECTED_DESTINATIONS.find(
+  (destination) => destination.path === '/marketing/support',
+)!
+const marketingSupportRoute = createRoute({
+  getParentRoute: () => protectedLayoutRoute,
+  path: '/marketing/support',
+  validateSearch: validateMarketingSupportSearch,
+  beforeLoad: async ({ context, location }) => {
+    await requireProtectedDestination(context, location, marketingSupportDestination)
+  },
+  component: MarketingSupportPage,
+})
+
+const marketingHandoffsDestination = PROTECTED_DESTINATIONS.find(
+  (destination) => destination.path === '/marketing/handoff',
+)!
+const marketingHandoffsRoute = createRoute({
+  getParentRoute: () => protectedLayoutRoute,
+  path: '/marketing/handoff',
+  validateSearch: validateMarketingHandoffSearch,
+  beforeLoad: async ({ context, location }) => {
+    await requireProtectedDestination(context, location, marketingHandoffsDestination)
+  },
+  component: MarketingHandoffsPage,
+})
+
+const marketingTeamDestination = PROTECTED_DESTINATIONS.find(
+  (destination) => destination.path === '/marketing/team',
+)!
+const marketingTeamRoute = createRoute({
+  getParentRoute: () => protectedLayoutRoute,
+  path: '/marketing/team',
+  validateSearch: validateMarketingTeamSearch,
+  beforeLoad: async ({ context, location }) => {
+    await requireProtectedDestination(context, location, marketingTeamDestination)
+  },
+  component: MarketingTeamDirectoryPage,
+})
+
+const marketingPlaybooksDestination = PROTECTED_DESTINATIONS.find(
+  (destination) => destination.path === '/marketing/playbooks',
+)!
+const marketingPlaybooksRoute = createRoute({
+  getParentRoute: () => protectedLayoutRoute,
+  path: '/marketing/playbooks',
+  validateSearch: validateMarketingPlaybooksSearch,
+  beforeLoad: async ({ context, location }) => {
+    await requireProtectedDestination(context, location, marketingPlaybooksDestination)
+  },
+  component: MarketingPlaybooksPage,
+})
+
+const marketingCoachingDestination = PROTECTED_DESTINATIONS.find(
+  (destination) => destination.path === '/marketing/coaching',
+)!
+const marketingCoachingRoute = createRoute({
+  getParentRoute: () => protectedLayoutRoute,
+  path: '/marketing/coaching',
+  validateSearch: validateMarketingCoachingSearch,
+  beforeLoad: async ({ context, location }) => {
+    await requireProtectedDestination(context, location, marketingCoachingDestination)
+  },
+  component: MarketingCoachingPage,
+})
+
 const marketingPartnerPortfolioDestination = PROTECTED_DESTINATIONS.find(
   (destination) => destination.path === '/marketing/partners',
 )!
@@ -2086,10 +2173,37 @@ const marketingPartnerWorkPortalDestination = PROTECTED_DESTINATIONS.find(
 const marketingPartnerWorkPortalRoute = createRoute({
   getParentRoute: () => protectedLayoutRoute,
   path: '/marketing/partner-portal',
+  validateSearch: validateMarketingPartnerPortalSearch,
   beforeLoad: async ({ context, location }) => {
     await requireProtectedDestination(context, location, marketingPartnerWorkPortalDestination)
   },
   component: MarketingPartnerWorkPortalPage,
+})
+
+const marketingApprovalsDestination = PROTECTED_DESTINATIONS.find(
+  (destination) => destination.path === '/marketing/approvals',
+)!
+const marketingApprovalsRoute = createRoute({
+  getParentRoute: () => protectedLayoutRoute,
+  path: '/marketing/approvals',
+  validateSearch: validateMarketingApprovalsSearch,
+  beforeLoad: async ({ context, location }) => {
+    await requireProtectedDestination(context, location, marketingApprovalsDestination)
+  },
+  component: MarketingApprovalsPage,
+})
+
+const marketingMeetingsDestination = PROTECTED_DESTINATIONS.find(
+  (destination) => destination.path === '/marketing/marketing-meetings',
+)!
+const marketingMeetingsRoute = createRoute({
+  getParentRoute: () => protectedLayoutRoute,
+  path: '/marketing/marketing-meetings',
+  validateSearch: validateMarketingMeetingsSearch,
+  beforeLoad: async ({ context, location }) => {
+    await requireProtectedDestination(context, location, marketingMeetingsDestination)
+  },
+  component: MarketingMeetingsPage,
 })
 
 // Revenue command was a separate route with transient, component-local tabs and
@@ -2154,10 +2268,17 @@ const routeTree = rootRoute.addChildren([
     marketingMediaRoute,
     marketingContentStudioRoute,
     marketingEmailRoute,
+    marketingSupportRoute,
+    marketingHandoffsRoute,
+    marketingTeamRoute,
+    marketingPlaybooksRoute,
+    marketingCoachingRoute,
     marketingPartnerPortfolioRoute,
     marketingMediaRegisterRoute,
     marketingRealtorNetworkRoute,
     marketingPartnerWorkPortalRoute,
+    marketingApprovalsRoute,
+    marketingMeetingsRoute,
     marketingRevenueCommandAliasRoute,
     myTasksRoute,
     myLoansRoute,
