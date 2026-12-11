@@ -69,7 +69,7 @@ The partner directory includes realtor/influencer and billboard/radio-TV work; t
 
 ## Data lifecycle for the shell slice
 
-The remaining Marketing placeholders have no feature API requests or query cache. Their access uses the existing authenticated-session query and backend permissions. The five implemented page areas define their own query freshness, invalidation, and stale-data behavior in [data-freshness.md](data-freshness.md) and the implementation plan. Global notifications retain their existing query lifecycle.
+The remaining Marketing placeholders have no feature API requests or query cache. Their access uses the existing authenticated-session query and backend permissions. Each implemented page area defines its query freshness, invalidation, and stale-data behavior in [data-freshness.md](data-freshness.md) and the implementation plan. Customer operations and enablement lifecycle rules are documented alongside their route plan. Global notifications retain their existing query lifecycle.
 
 ## Next slice
 
