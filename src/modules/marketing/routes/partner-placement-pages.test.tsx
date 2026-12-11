@@ -1,4 +1,12 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import {
+  createMemoryHistory,
+  createRootRoute,
+  createRoute,
+  createRouter,
+  Outlet,
+  RouterProvider,
+} from '@tanstack/react-router'
 import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { createElement, type ReactNode } from 'react'
@@ -22,6 +30,7 @@ import {
   MarketingRealtorNetworkPage,
 } from './partner-placement-pages'
 import { PartnerMarketingWork } from '@/modules/partners/components/partner-marketing-work'
+import { validateMarketingPartnerPortalSearch } from '../features/partner-placements/partner-portal.search'
 
 Object.defineProperty(HTMLDialogElement.prototype, 'showModal', {
   configurable: true,
@@ -67,16 +76,33 @@ function session(permissions: Record<string, string[]>): AuthenticatedSession {
 function renderWithProviders(
   element: ReactNode,
   permissions: Record<string, string[]> = { marketing_campaigns: ['list', 'create', 'update'] },
+  initialEntry = '/marketing/partner-portal',
 ) {
   const queryClient = new QueryClient({
     defaultOptions: { queries: { retry: false, gcTime: 0 }, mutations: { retry: false } },
   })
   queryClient.setQueryData(AUTH_SESSION_QUERY_KEY, session(permissions))
+  const rootRoute = createRootRoute({ component: () => <Outlet /> })
+  const protectedRoute = createRoute({
+    getParentRoute: () => rootRoute,
+    id: '_protected',
+    component: () => <Outlet />,
+  })
+  const pageRoute = createRoute({
+    getParentRoute: () => protectedRoute,
+    path: '/marketing/partner-portal',
+    validateSearch: validateMarketingPartnerPortalSearch,
+    component: () => element,
+  })
+  const router = createRouter({
+    routeTree: rootRoute.addChildren([protectedRoute.addChildren([pageRoute])]),
+    history: createMemoryHistory({ initialEntries: [initialEntry] }),
+  })
   const result = render(
     createElement(
       QueryClientProvider,
       { client: queryClient },
-      createElement(ToastProvider, null, element),
+      createElement(ToastProvider, null, createElement(RouterProvider, { router })),
     ) as ReactNode,
   )
   return { ...result, queryClient }
@@ -297,6 +323,39 @@ describe('Marketing partner placement pages', () => {
     expect(within(dialog).getByText('Reach')).toBeInTheDocument()
     expect(within(dialog).getByText('Leads')).toBeInTheDocument()
     expect(within(dialog).getAllByText('0')).toHaveLength(2)
+  })
+
+  it('opens the linked submitted report from a staff notification URL', async () => {
+    vi.spyOn(partnerPlacementApi, 'portfolio').mockResolvedValue(page([partner]))
+    vi.spyOn(partnerPlacementApi, 'tasks').mockResolvedValue(page([task]))
+
+    renderWithProviders(
+      <MarketingPartnerWorkPortalPage />,
+      { marketing_campaigns: ['list', 'update'] },
+      '/marketing/partner-portal?task_id=41&report_id=81',
+    )
+
+    const dialog = await screen.findByRole('dialog', { name: 'Review partner report' })
+    expect(within(dialog).getByText('The event is complete.')).toBeInTheDocument()
+    expect(within(dialog).getByRole('link', { name: 'event-proof.pdf' })).toHaveAttribute(
+      'href',
+      '/api/v1/marketing/partner-operations/reports/81/evidence/88/download',
+    )
+  })
+
+  it('does not open a linked report for viewers without review permission', async () => {
+    vi.spyOn(partnerPlacementApi, 'portfolio').mockResolvedValue(page([partner]))
+    vi.spyOn(partnerPlacementApi, 'tasks').mockResolvedValue(page([task]))
+
+    renderWithProviders(
+      <MarketingPartnerWorkPortalPage />,
+      { marketing_campaigns: ['list'] },
+      '/marketing/partner-portal?task_id=41&report_id=81',
+    )
+
+    expect(await screen.findByText('Report link needs attention')).toBeInTheDocument()
+    expect(screen.getByRole('status')).toHaveTextContent('view this portal but not review reports')
+    expect(screen.queryByRole('dialog', { name: 'Review partner report' })).not.toBeInTheDocument()
   })
 
   it('renders Realtor referrals as readable responsive partner cards', async () => {

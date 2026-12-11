@@ -844,7 +844,7 @@ export function PartnerPortalPage() {
           {routeSearch.tab === 'work' ? (
             isRealtor ? (
               <div className="space-y-5">
-                <PartnerMarketingWork partnerId={profile.id} />
+                <PartnerMarketingWork partnerId={profile.id} taskId={routeSearch.task} />
                 <Card className="overflow-hidden p-0">
                   <SectionHeading
                     title="Referred leads"
@@ -861,7 +861,7 @@ export function PartnerPortalPage() {
               </div>
             ) : (
               <div className="space-y-5">
-                <PartnerMarketingWork partnerId={profile.id} />
+                <PartnerMarketingWork partnerId={profile.id} taskId={routeSearch.task} />
                 <Card className="overflow-hidden p-0">
                   <SectionHeading
                     title="Assigned professional work"

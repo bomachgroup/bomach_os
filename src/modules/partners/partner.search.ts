@@ -25,6 +25,7 @@ export function validatePartnerDetailSearch(search: Record<string, unknown>): Pa
 const partnerAppSchema = z.object({
   tab: z.enum(['home', 'work', 'messages', 'notifications', 'profile']).catch('home'),
   conversation: z.coerce.number().int().positive().optional(),
+  task: z.coerce.number().int().positive().optional().catch(undefined),
 })
 
 export type PartnerAppSearch = z.infer<typeof partnerAppSchema>

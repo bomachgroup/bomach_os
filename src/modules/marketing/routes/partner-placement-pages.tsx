@@ -1,4 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useNavigate, useSearch } from '@tanstack/react-router'
 import { useState } from 'react'
 import {
   ArrowDownToLine,
@@ -43,6 +44,7 @@ import {
   type PartnerTaskReport,
   type PartnerWorkTask,
 } from '../features/partner-placements/partner-placements.api'
+import type { MarketingPartnerPortalSearch } from '../features/partner-placements/partner-portal.search'
 
 const MAX_FILE_BYTES = 20 * 1024 * 1024
 const MAX_PLACEMENT_FILES = 10
@@ -1701,6 +1703,10 @@ function CommissionRow({
 }
 
 export function MarketingPartnerWorkPortalPage() {
+  const routeSearch = useSearch({
+    from: '/_protected/marketing/partner-portal',
+  }) as MarketingPartnerPortalSearch
+  const navigate = useNavigate({ from: '/marketing/partner-portal' })
   const access = useMarketingAccess()
   const client = useQueryClient()
   const { showToast } = useToast()
@@ -1732,6 +1738,29 @@ export function MarketingPartnerWorkPortalPage() {
     enabled: access.canList,
     staleTime: 60_000,
   })
+  const tasks = taskQuery.data?.items ?? []
+  const pendingReports = tasks.flatMap((task) =>
+    task.reports.filter((report) => report.status === 'submitted'),
+  )
+  const linkedTask = routeSearch.taskId
+    ? tasks.find((task) => task.id === routeSearch.taskId)
+    : undefined
+  const linkedReport = routeSearch.reportId
+    ? routeSearch.taskId
+      ? linkedTask?.reports.find((report) => report.id === routeSearch.reportId)
+      : tasks.flatMap((task) => task.reports).find((report) => report.id === routeSearch.reportId)
+    : undefined
+  const notificationReview =
+    access.canUpdate && linkedReport?.status === 'submitted' ? linkedReport : null
+  const activeReviewingReport = reviewingReport ?? notificationReview
+  const reportTargetNotice =
+    routeSearch.reportId && taskQuery.isSuccess
+      ? !access.canUpdate
+        ? 'Your access allows you to view this portal but not review reports.'
+        : !linkedReport || linkedReport.status !== 'submitted'
+          ? 'This report is no longer awaiting review or is not available in your access scope.'
+          : ''
+      : ''
   const portfolioQuery = useQuery({
     queryKey: partnerPlacementQueryKeys.portfolio(access.scope, ''),
     queryFn: ({ signal }) => partnerPlacementApi.portfolio({ limit: 100, offset: 0 }, signal),
@@ -1779,13 +1808,22 @@ export function MarketingPartnerWorkPortalPage() {
   })
   const reviewMutation = useMutation({
     mutationFn: () =>
-      partnerPlacementApi.reviewReport(reviewingReport!.id, {
+      partnerPlacementApi.reviewReport(activeReviewingReport!.id, {
         status: decision,
         review_note: reviewNote.trim(),
       }),
     onSuccess: async () => {
       setReviewingReport(null)
       setReviewNote('')
+      setDecision('approved')
+      if (routeSearch.reportId) {
+        void navigate({
+          search: (previous: MarketingPartnerPortalSearch) => ({
+            ...previous,
+            reportId: undefined,
+          }),
+        })
+      }
       await client.invalidateQueries({ queryKey: partnerPlacementQueryKeys.root })
       showToast({
         title: decision === 'approved' ? 'Report approved' : 'Changes requested',
@@ -1797,11 +1835,19 @@ export function MarketingPartnerWorkPortalPage() {
       })
     },
   })
-  const tasks = taskQuery.data?.items ?? []
-  const pendingReports = tasks.flatMap((task) =>
-    task.reports.filter((report) => report.status === 'submitted'),
-  )
   const mutationError = taskMutation.error || reviewMutation.error
+  function closeReviewDialog() {
+    if (reviewMutation.isPending) return
+    setReviewingReport(null)
+    setReviewNote('')
+    setDecision('approved')
+    reviewMutation.reset()
+    if (routeSearch.reportId) {
+      void navigate({
+        search: (previous: MarketingPartnerPortalSearch) => ({ ...previous, reportId: undefined }),
+      })
+    }
+  }
 
   return (
     <PageLayout
@@ -1835,6 +1881,11 @@ export function MarketingPartnerWorkPortalPage() {
         <PageAccessError loading={access.loading} />
       ) : (
         <div className="space-y-5">
+          {reportTargetNotice ? (
+            <Alert tone="warning" role="status" title="Report link needs attention">
+              {reportTargetNotice}
+            </Alert>
+          ) : null}
           {mutationError ? (
             <Alert tone="danger" role="alert">
               {mutationError.message}
@@ -2067,14 +2118,14 @@ export function MarketingPartnerWorkPortalPage() {
         </div>
       </Dialog>
       <Dialog
-        open={Boolean(reviewingReport)}
+        open={Boolean(activeReviewingReport)}
         onOpenChange={(open) => {
-          if (!reviewMutation.isPending && !open) setReviewingReport(null)
+          if (!open) closeReviewDialog()
         }}
         title="Review partner report"
         description={
-          reviewingReport
-            ? `${reviewingReport.partner_name} · ${reviewingReport.task_title}`
+          activeReviewingReport
+            ? `${activeReviewingReport.partner_name} · ${activeReviewingReport.task_title}`
             : 'Review the report and its supporting evidence.'
         }
         size="md"
@@ -2083,7 +2134,7 @@ export function MarketingPartnerWorkPortalPage() {
         dismissDisabled={reviewMutation.isPending}
         footer={
           <div className="flex flex-wrap justify-end gap-2">
-            <Button variant="outline" onClick={() => setReviewingReport(null)}>
+            <Button variant="outline" onClick={closeReviewDialog}>
               Cancel
             </Button>
             <Button
@@ -2104,33 +2155,33 @@ export function MarketingPartnerWorkPortalPage() {
             </Alert>
           ) : null}
           <FormSection className="space-y-4">
-            {reviewingReport ? (
+            {activeReviewingReport ? (
               <>
                 <p className="text-body-sm text-text-secondary break-words whitespace-pre-wrap">
-                  {reviewingReport.note || 'No written report was included.'}
+                  {activeReviewingReport.note || 'No written report was included.'}
                 </p>
                 <dl className="grid grid-cols-2 gap-3">
-                  {reviewingReport.requires_reach ? (
+                  {activeReviewingReport.requires_reach ? (
                     <div className="rounded-control bg-surface-muted p-3">
                       <dt className="text-caption text-text-secondary">Reach</dt>
                       <dd className="text-text-primary mt-1 font-semibold">
-                        {reviewingReport.reach.toLocaleString()}
+                        {activeReviewingReport.reach.toLocaleString()}
                       </dd>
                     </div>
                   ) : null}
-                  {reviewingReport.requires_lead_count ? (
+                  {activeReviewingReport.requires_lead_count ? (
                     <div className="rounded-control bg-surface-muted p-3">
                       <dt className="text-caption text-text-secondary">Leads</dt>
                       <dd className="text-text-primary mt-1 font-semibold">
-                        {reviewingReport.lead_count.toLocaleString()}
+                        {activeReviewingReport.lead_count.toLocaleString()}
                       </dd>
                     </div>
                   ) : null}
                 </dl>
-                {reviewingReport.evidence.length ? (
+                {activeReviewingReport.evidence.length ? (
                   <div className="space-y-2">
                     <h3 className="text-label font-semibold">Private evidence</h3>
-                    {reviewingReport.evidence.map((file) => (
+                    {activeReviewingReport.evidence.map((file) => (
                       <a
                         key={file.id}
                         href={file.download_url}

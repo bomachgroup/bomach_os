@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { CheckCircle2, FileUp, Megaphone, Play, Send } from 'lucide-react'
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 
 import {
   partnerPlacementApi,
@@ -36,7 +36,13 @@ function dueLabel(value: string | null) {
     : `Due ${date.toLocaleDateString('en-NG', { day: 'numeric', month: 'short', year: 'numeric' })}`
 }
 
-export function PartnerMarketingWork({ partnerId }: { partnerId: number }) {
+export function PartnerMarketingWork({
+  partnerId,
+  taskId,
+}: {
+  partnerId: number
+  taskId?: number
+}) {
   const client = useQueryClient()
   const { showToast } = useToast()
   const queryKey = [...partnerPlacementQueryKeys.partnerTasks, partnerId]
@@ -98,6 +104,14 @@ export function PartnerMarketingWork({ partnerId }: { partnerId: number }) {
   })
 
   const tasks = tasksQuery.data?.items ?? []
+  const linkedTask = tasks.find((task) => task.id === taskId)
+  useEffect(() => {
+    if (!taskId || !tasksQuery.isSuccess) return
+    const element = document.getElementById(`partner-marketing-task-${taskId}`)
+    if (!element) return
+    element.scrollIntoView?.({ block: 'center', behavior: 'smooth' })
+    element.focus({ preventScroll: true })
+  }, [taskId, tasksQuery.data, tasksQuery.isSuccess])
   const openReport = (task: PartnerWorkTask) => {
     setReportTask(task)
     setNote('')
@@ -128,6 +142,13 @@ export function PartnerMarketingWork({ partnerId }: { partnerId: number }) {
             tone="info"
           />
         </div>
+        {taskId && tasksQuery.isSuccess && !linkedTask ? (
+          <div className="px-4 pt-4 sm:px-5">
+            <Alert tone="warning" role="status">
+              This assignment is no longer available in your partner workspace.
+            </Alert>
+          </div>
+        ) : null}
         {tasksQuery.isPending ? (
           <div className="space-y-3 p-4 sm:p-5">
             {Array.from({ length: 2 }, (_, index) => (
@@ -157,7 +178,10 @@ export function PartnerMarketingWork({ partnerId }: { partnerId: number }) {
               return (
                 <article
                   key={task.id}
-                  className="border-border-subtle bg-surface hover:border-primary/25 shadow-elevation-sm hover:shadow-elevation-md min-w-0 space-y-4 rounded-2xl border p-4 transition-[border-color,box-shadow] sm:p-5"
+                  id={`partner-marketing-task-${task.id}`}
+                  tabIndex={-1}
+                  aria-label={task.id === taskId ? `Notification target: ${task.title}` : undefined}
+                  className={`border-border-subtle bg-surface hover:border-primary/25 shadow-elevation-sm hover:shadow-elevation-md min-w-0 space-y-4 rounded-2xl border p-4 transition-[border-color,box-shadow] sm:p-5 ${task.id === taskId ? 'ring-primary/35 ring-offset-surface ring-2 ring-offset-2' : ''}`}
                 >
                   <header className="flex min-w-0 items-start gap-3">
                     <span className="bg-nav-area-marketing-soft text-nav-area-marketing rounded-control flex size-10 shrink-0 items-center justify-center">

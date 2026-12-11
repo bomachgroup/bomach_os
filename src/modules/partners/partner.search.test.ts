@@ -21,6 +21,14 @@ describe('partner workspace URL state', () => {
       tab: 'messages',
       conversation: 41,
     })
+    expect(validatePartnerAppSearch({ tab: 'work', task: '32' })).toEqual({
+      tab: 'work',
+      task: 32,
+    })
+    expect(validatePartnerAppSearch({ tab: 'work', task: 'invalid' })).toEqual({
+      tab: 'work',
+      task: undefined,
+    })
     expect(validatePartnerAppSearch({ tab: 'admin' })).toEqual({ tab: 'home' })
   })
 
